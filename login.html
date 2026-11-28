@@ -58,11 +58,22 @@
           <input id="email" name="email" type="email" autocomplete="email" placeholder="ban@congty.com" required>
         </label>
         <label class="field" id="f-password">Mật khẩu
-          <span class="pw"><input id="password" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="Ít nhất 6 ký tự" required>
+          <span class="pw"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Mật khẩu của bạn" required>
           <button type="button" class="eye" id="eye" aria-label="Hiện mật khẩu">Hiện</button></span>
         </label>
+        <div class="pw-rules" id="pw-rules" hidden>
+          <p class="pw-head">Mật khẩu cần có:</p>
+          <ul aria-live="polite">
+            <li data-rule="len">Ít nhất 8 ký tự</li>
+            <li data-rule="upper">Chữ in hoa (A–Z)</li>
+            <li data-rule="lower">Chữ thường (a–z)</li>
+            <li data-rule="digit">Chữ số (0–9)</li>
+            <li data-rule="symbol">Ký tự đặc biệt, ví dụ ! @ # $ % &amp; *</li>
+          </ul>
+          <p class="pw-tip">Mẹo: ghép một câu dễ nhớ rồi thêm số và ký hiệu, ví dụ <b>MeoDen#2nam</b>. Đừng dùng đúng ví dụ này, cũng đừng dùng ngày sinh hay số điện thoại.</p>
+        </div>
         <label class="field" id="f-password2" hidden>Nhập lại mật khẩu
-          <input id="password2" type="password" autocomplete="new-password" minlength="6">
+          <input id="password2" type="password" autocomplete="new-password">
         </label>
         <label class="field" id="f-ref" hidden><span>Mã người giới thiệu <span class="opt">(không bắt buộc)</span></span>
           <input id="ref" name="ref" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="Ví dụ: NHAN-AB12CD34">

@@ -29,6 +29,10 @@
     $("#f-password").hidden = m === "forgot";
     $("#f-password2").hidden = !(m === "signup" || m === "reset") || pwShown;
     $("#f-ref").hidden = m !== "signup";
+    $("#pw-rules").hidden = !(m === "signup" || m === "reset");
+    $("#pw-rules").classList.remove("miss");
+    $("#password").placeholder = m === "login" ? "Mật khẩu của bạn" : "Ít nhất 8 ký tự";
+    checkRules();
     $("#forgot-row").hidden = m !== "login";
     $(".tabs").hidden = m === "forgot" || m === "reset";
     const google = !!(window.VC_CONFIG || {}).GOOGLE_LOGIN && (m === "login" || m === "signup");
@@ -44,6 +48,27 @@
     showMsg("");
   }
 
+  // Quy tắc mật khẩu mạnh (khớp với cài đặt "Password requirements" của Supabase)
+  const SYMBOLS = "!@#$%^&*()_+-=[]{};':\"|<>?,./`~";
+  const RULES = {
+    len:    (p) => p.length >= 8,
+    upper:  (p) => /[A-Z]/.test(p),
+    lower:  (p) => /[a-z]/.test(p),
+    digit:  (p) => /[0-9]/.test(p),
+    symbol: (p) => [...p].some((c) => SYMBOLS.includes(c))
+  };
+  const needStrong = () => mode === "signup" || mode === "reset";
+  function checkRules() {
+    const p = $("#password").value;
+    let all = true;
+    document.querySelectorAll("#pw-rules li").forEach((li) => {
+      const ok = RULES[li.dataset.rule](p);
+      li.classList.toggle("ok", ok); if (!ok) all = false;
+    });
+    if (all) $("#pw-rules").classList.remove("miss");
+    return all;
+  }
+
   function showMsg(text, ok) {
     const m = $("#msg");
     m.hidden = !text; m.textContent = text || ""; m.className = "msg" + (ok ? " ok" : "");
@@ -55,7 +80,8 @@
     if (/invalid login credentials/i.test(s)) return "Email hoặc mật khẩu không đúng.";
     if (/email not confirmed/i.test(s)) return "Bạn chưa xác nhận email. Hãy mở hộp thư và bấm vào link xác nhận.";
     if (/already registered|already been registered|user already exists/i.test(s)) return "Email này đã có tài khoản. Hãy chuyển sang Đăng nhập.";
-    if (/password should be at least|password.*6/i.test(s)) return "Mật khẩu cần ít nhất 6 ký tự.";
+    if (/weak.?password|password should (be|contain)|pwned|leaked/i.test(s) || (err && err.code === "weak_password"))
+      return /pwned|leaked/i.test(s) ? "Mật khẩu này đã từng bị lộ trên mạng. Hãy chọn mật khẩu khác." : "Mật khẩu chưa đủ mạnh: cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.";
     if (/rate limit|too many/i.test(s)) return "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.";
     if (/invalid.*email|email.*invalid/i.test(s)) return "Địa chỉ email không hợp lệ.";
     if (/session missing|expired|invalid.*token|otp/i.test(s)) return "Link đặt lại mật khẩu đã hết hạn. Hãy bấm Quên mật khẩu để nhận link mới.";
@@ -77,7 +103,11 @@
     if (busy) return;
     const email = $("#email").value.trim(), pw = $("#password").value, pw2 = $("#password2").value, name = $("#name").value.trim();
     if (mode !== "reset" && !/^\S+@\S+\.\S+$/.test(email)) return showMsg("Vui lòng nhập email hợp lệ.");
-    if ((mode === "login" || mode === "signup" || mode === "reset") && pw.length < 6) return showMsg("Mật khẩu cần ít nhất 6 ký tự.");
+    if (mode === "login" && !pw) return showMsg("Vui lòng nhập mật khẩu.");
+    if (needStrong() && !checkRules()) {
+      $("#pw-rules").classList.add("miss");
+      return showMsg("Mật khẩu chưa đủ mạnh. Hãy bổ sung các mục đang báo đỏ trong danh sách bên dưới ô mật khẩu.");
+    }
     if ((mode === "signup" || mode === "reset") && !pwShown && pw !== pw2) return showMsg("Hai mật khẩu chưa khớp nhau.");
     if (mode === "signup" && !name) return showMsg("Vui lòng nhập tên hiển thị.");
     const ref = mode === "signup" ? normRef($("#ref").value) : "";
@@ -133,6 +163,7 @@
     }
   });
   $("#form").addEventListener("submit", submit);
+  $("#password").addEventListener("input", checkRules);
 
   // A password-reset link lands here with a recovery session.
   sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setMode("reset"); });
