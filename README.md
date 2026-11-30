@@ -14,9 +14,11 @@ Trang web là HTML/CSS/JS thuần, **không cần build**. Phần đăng nhập 
 
 ```
 index.html            Ứng dụng chính (bắt buộc đăng nhập)
+privacy.html          Chính sách quyền riêng tư
+terms.html            Điều khoản sử dụng
 login.html            Đăng nhập · Đăng ký · Quên mật khẩu · Đặt mật khẩu mới
 css/                  Giao diện
-js/config.js          ← Điền thông tin Supabase vào đây
+js/config.js          ← Điền thông tin Supabase và thông tin chủ trang vào đây
 js/app.js             Logic ứng dụng
 js/login.js           Logic đăng nhập
 js/vendor/            Thư viện supabase-js 2.45.4 (MIT), đã kèm sẵn
@@ -48,6 +50,13 @@ supabase/schema.sql   Cấu trúc cơ sở dữ liệu và quy tắc bảo mật
    ```
    > Khóa **anon** được phép công khai trên web, vì dữ liệu đã được bảo vệ bởi Row Level Security.
    > **Tuyệt đối không** dán khóa `service_role` vào bất kỳ tệp nào của trang web.
+
+5. Cũng trong `js/config.js`, điền **thông tin chủ trang**. Thông tin này hiện trong Chính sách quyền riêng tư và Điều khoản sử dụng:
+   ```js
+   OWNER_NAME: "Nguyễn Văn A",          // hoặc tên công ty
+   CONTACT_EMAIL: "lienhe@tenmien.vn",  // email nhận yêu cầu về dữ liệu cá nhân
+   DATA_REGION: "Singapore"             // vùng máy chủ Supabase (Project Settings → General)
+   ```
 
 ## Bước 2. Chạy thử trên máy
 
@@ -124,6 +133,9 @@ Toàn bộ nội dung nằm trong `data/lessons.json`. Mỗi bài có dạng:
 Thêm tuần mới vào mảng `weeks` và bài mới vào mảng `lessons`, rồi đưa tệp lên host lại. Tiến độ của người học không bị ảnh hưởng.
 
 ## Quản lý người dùng
+
+- **Người dùng tự xóa tài khoản:** bấm ảnh đại diện, chọn **Xóa tài khoản**. Hàm `delete_my_account` trong `schema.sql` xóa tài khoản cùng tiến độ, bảng xếp hạng và mã giới thiệu.
+- **Bằng chứng đồng ý:** khi đăng ký, thời điểm đồng ý và phiên bản điều khoản được lưu trong `raw_user_meta_data` (`terms_accepted_at`, `terms_version`) của tài khoản. Khi sửa điều khoản, hãy đổi ngày hiệu lực trong `privacy.html` và `terms.html`, và đổi `TERMS_VERSION` trong `js/login.js`.
 
 - **Mã giới thiệu:** cột `ref_code` trong bảng `profiles`. Máy chủ tự tạo mã khi có tài khoản mới (lấy chữ cuối của tên hiển thị, bỏ dấu, viết hoa), người dùng không tự sửa được. Mã giữ nguyên khi người dùng đổi tên. Cột `referred_by` cho biết ai đã giới thiệu tài khoản đó.
   Xem ai giới thiệu được nhiều người nhất (dán vào **SQL Editor**):

@@ -120,6 +120,22 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Người dùng tự xóa tài khoản: xóa trong auth.users, các bảng profiles, progress, board
+-- tự xóa theo (on delete cascade). Hàm chỉ xóa được đúng tài khoản đang đăng nhập.
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
 -- 2) Tiến độ học: riêng tư, chỉ chủ tài khoản đọc và ghi
 create table if not exists public.progress (
   user_id    uuid primary key references auth.users(id) on delete cascade,

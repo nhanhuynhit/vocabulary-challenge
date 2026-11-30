@@ -643,3 +643,31 @@ em.hl{font-style:normal;background:var(--marker);color:var(--ink);padding:0 3px;
 .mm-code{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft,#E2F5E8);border:1px dashed #9CD3B2;border-radius:12px;padding:6px 6px 6px 12px}
 .mm-code b{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:15.5px;letter-spacing:.06em;color:#0F6B3E;user-select:all}
 .mm-ref .link{align-self:flex-start;font-size:13px}
+
+/* Màn hình chào mừng (bước đầu của hướng dẫn nhanh) */
+.tour-card.welcome{width:min(480px,100%);padding-top:22px}
+.tour-owl{width:150px;height:auto;margin:-4px 0 -6px;-webkit-mask-image:radial-gradient(ellipse 56% 58% at 50% 52%,#000 58%,transparent 100%);mask-image:radial-gradient(ellipse 56% 58% at 50% 52%,#000 58%,transparent 100%)}
+.tour-card.welcome h3{font-size:23px;line-height:1.25;color:#16653F;text-wrap:balance}
+.tour-goals{list-style:none;margin:6px 0 2px;padding:0;display:flex;flex-direction:column;gap:8px;width:100%;text-align:left}
+.tour-goals li{display:flex;align-items:center;gap:12px;background:#F4FAF6;border:1px solid #E1EEE6;border-radius:14px;padding:10px 12px}
+.tour-goals li>span{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent-2);color:#fff;font-family:var(--display);font-weight:900;font-size:14px}
+.tour-goals b{display:block;font-family:var(--display);font-weight:900;font-size:15px;line-height:1.3}
+.tour-goals small{display:block;color:var(--muted);font-size:13px;line-height:1.4}
+
+/* Hộp xác nhận xóa tài khoản */
+.del-card{text-align:left;align-items:stretch}
+.del-card .del-ic{align-self:center;background:#FBE3E1;color:var(--bad)}
+.del-card h3{text-align:center}
+.del-list{margin:0;padding-left:20px;color:#33475A;font-size:14.5px;line-height:1.6}
+.del-list b{word-break:break-all}
+.del-confirm{font-size:13.5px;font-weight:700;color:#33475A;margin-top:4px}
+.del-input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-size:16px;letter-spacing:.08em;text-transform:uppercase}
+.del-input:focus{outline:none;border-color:var(--bad);box-shadow:0 0 0 3px #FBE3E1}
+.del-msg{min-height:0;color:var(--bad)!important;font-size:13.5px!important}
+.del-msg:empty{display:none}
+.del-card .btn.red:disabled{opacity:.45;cursor:not-allowed}
+
+/* Liên kết điều khoản ở chân trang */
+.foot-links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-family:var(--body);font-size:13px;font-weight:600}
+.foot-links a{color:inherit;text-underline-offset:3px}
+.foot-info .foot-links{display:flex;justify-content:center;margin-top:4px;font-size:12.5px}

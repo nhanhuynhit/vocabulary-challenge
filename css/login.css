@@ -59,6 +59,10 @@ h2{margin:0;font-family:var(--display);font-weight:900;font-size:24px}
 .pw-rules.miss li:not(.ok){color:var(--bad)}
 .pw-tip{margin-top:8px!important;font-size:12.5px}
 @media (max-width:380px){.pw-rules ul{grid-template-columns:1fr}}
+.agree{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;line-height:1.5;color:#33475A;cursor:pointer;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.agree input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--accent-2);cursor:pointer}
+.agree a{color:var(--accent);font-weight:700;text-underline-offset:3px}
+.agree.miss{border-color:var(--bad);background:var(--bad-soft)}
 .row{display:flex;justify-content:flex-end;margin-top:-6px}
 .link{border:0;background:none;color:var(--accent);font-weight:700;font-size:13.5px;padding:0;text-decoration:underline;text-underline-offset:3px}
 .msg{margin:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--bad-soft);color:var(--bad)}
@@ -73,6 +77,8 @@ h2{margin:0;font-family:var(--display);font-weight:900;font-size:24px}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .setup h2{margin-bottom:8px}
 .foot{position:relative;z-index:1;text-align:center;font-family:var(--display);font-weight:800;color:#1F4A33;margin-top:28px}
+.foot-links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;margin-top:6px;font-family:var(--body);font-weight:600;font-size:13.5px}
+.foot-links a{color:#1F4A33;text-underline-offset:3px}
 
 @media (max-width:860px){
   .wrap{grid-template-columns:1fr;max-width:480px}

@@ -856,6 +856,9 @@ async function renderRank(){
 
 /* ---------- help page + first-run tour ---------- */
 const TOUR = [
+  {welcome:true, t:"Chào mừng bạn đến với Vocabulary Challenge!",
+   d:"Nơi người đi làm học <b>2000 từ tiếng Anh cốt lõi</b>: những từ gặp nhiều nhất trong email, cuộc họp và giao tiếp hằng ngày.",
+   goals:[["10 từ mỗi bài, 5 bài mỗi tuần","chỉ khoảng 20 phút mỗi ngày"],["Ôn lại đúng lúc sắp quên","nhớ lâu, không phải học vẹt"],["Mục tiêu: 2000 từ sau 40 tuần","tự tin đọc, viết và nói tiếng Anh ở nơi làm việc"]]},
   {ic:'<path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
    t:"Bấm vào từ để học", d:"Mỗi bài có 10 từ trong đám mây từ. Bấm một từ để xem nghĩa, phiên âm, V1–V2–V3, gia đình từ và 3 câu ví dụ từ dễ đến khó. Bấm biểu tượng loa để nghe và đọc to theo."},
   {ic:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
@@ -878,18 +881,75 @@ function openTour(){
   el.hidden = false; drawTour();
 }
 function drawTour(){
-  const st = TOUR[tourStep], last = tourStep === TOUR.length - 1;
-  $("#tour").innerHTML = `<div class="tour-card">
-    <span class="tour-ic">${ic(st.ic)}</span>
-    <span class="tour-step">Bước ${tourStep+1} / ${TOUR.length}</span>
-    <h3 id="tour-t">${st.t}</h3><p>${st.d}</p>
+  const st = TOUR[tourStep], last = tourStep === TOUR.length - 1, steps = TOUR.filter(x => !x.welcome).length, n = TOUR.slice(0, tourStep+1).filter(x => !x.welcome).length;
+  const top = st.welcome
+    ? `<img class="tour-owl" src="img/owl.webp" width="216" height="174" alt="">
+       <h3 id="tour-t">${st.t}</h3><p>${st.d}</p>
+       <ul class="tour-goals">${st.goals.map(([b,sm], i) => `<li><span>${i+1}</span><div><b>${b}</b><small>${sm}</small></div></li>`).join("")}</ul>`
+    : `<span class="tour-ic">${ic(st.ic)}</span>
+       <span class="tour-step">Bước ${n} / ${steps}</span>
+       <h3 id="tour-t">${st.t}</h3><p>${st.d}</p>`;
+  $("#tour").innerHTML = `<div class="tour-card${st.welcome ? " welcome" : ""}">
+    ${top}
     <div class="tour-dots">${TOUR.map((_,i) => `<i class="${i===tourStep?"on":""}"></i>`).join("")}</div>
     <div class="tour-btns">
       ${tourStep ? `<button class="btn ghost" data-act="tour-prev">← Quay lại</button>` : `<button class="btn ghost" data-act="tour-skip">Bỏ qua</button>`}
-      <button class="btn primary" data-act="${last?"tour-skip":"tour-next"}">${last ? "Bắt đầu học" : "Tiếp →"}</button>
+      <button class="btn primary" data-act="${last?"tour-skip":"tour-next"}">${last ? "Bắt đầu học" : st.welcome ? "Xem cách học →" : "Tiếp →"}</button>
     </div></div>`;
   $("#tour .btn.primary").focus();
 }
+/* ---------- xóa tài khoản ---------- */
+function openDelete(){
+  toggleMenu(false);
+  let el = $("#del-dlg");
+  if (!el){
+    el = document.createElement("div"); el.id = "del-dlg"; el.className = "tour";
+    el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "del-t");
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<div class="tour-card del-card">
+    <span class="tour-ic del-ic">${ic('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>')}</span>
+    <h3 id="del-t">Xóa tài khoản?</h3>
+    <p>Thao tác này <b>không thể hoàn tác</b>. Những dữ liệu sau sẽ bị xóa vĩnh viễn:</p>
+    <ul class="del-list">
+      <li>Tài khoản <b class="del-email"></b> và mật khẩu</li>
+      <li>Toàn bộ tiến độ học, lịch ôn và chuỗi ngày học</li>
+      <li>Tên và số liệu của bạn trên bảng xếp hạng</li>
+      <li>Mã giới thiệu của bạn</li>
+    </ul>
+    <label class="del-confirm" for="del-input">Gõ <b>XOA</b> để xác nhận</label>
+    <input id="del-input" class="del-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XOA">
+    <p class="del-msg" id="del-msg" role="alert"></p>
+    <div class="tour-btns">
+      <button class="btn ghost" data-act="del-cancel">Giữ tài khoản</button>
+      <button class="btn red" data-act="del-confirm" disabled>Xóa vĩnh viễn</button>
+    </div></div>`;
+  el.querySelector(".del-email").textContent = (ME && ME.email) || "";
+  el.hidden = false;
+  const inp = $("#del-input"), btn = el.querySelector('[data-act="del-confirm"]');
+  inp.addEventListener("input", () => { btn.disabled = !/^X[OÓ]A$/i.test(inp.value.trim()); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" && !btn.disabled) btn.click(); });
+  inp.focus();
+}
+function closeDelete(){ const el = $("#del-dlg"); if (el && !el.dataset.busy) el.hidden = true; }
+async function confirmDelete(){
+  const el = $("#del-dlg"), btn = el.querySelector('[data-act="del-confirm"]'), msg = $("#del-msg");
+  el.dataset.busy = "1"; btn.disabled = true; btn.textContent = "Đang xóa…"; msg.textContent = "";
+  const { error } = await SB.rpc("delete_my_account");
+  if (error){
+    delete el.dataset.busy; btn.disabled = false; btn.textContent = "Xóa vĩnh viễn";
+    msg.textContent = /delete_my_account|PGRST202|schema cache|could not find/i.test(String(error.message||"") + error.code)
+      ? "Máy chủ chưa hỗ trợ xóa tài khoản. Chủ trang cần chạy lại tệp supabase/schema.sql trong Supabase."
+      : /fetch|network/i.test(String(error.message||"")) ? "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."
+      : "Chưa xóa được tài khoản, vui lòng thử lại sau.";
+    return;
+  }
+  clearTimeout(saveTimer); MY_ID = null;   // không đồng bộ lại tiến độ sau khi đã xóa
+  try{ ["vc-progress-" + ME.id, "vc-tour-done-" + ME.id].forEach(k => localStorage.removeItem(k)); }catch(e){}
+  try{ await SB.auth.signOut({ scope: "local" }); }catch(e){}
+  location.replace("login.html?deleted=1");
+}
+
 function closeTour(){ const el = $("#tour"); if (el) el.hidden = true; try{ localStorage.setItem(tourKey(), "1"); }catch(e){} }
 function maybeTour(){ let done = "1"; try{ done = localStorage.getItem(tourKey()); }catch(e){} if (!done) setTimeout(openTour, 600); }
 
@@ -904,6 +964,7 @@ function renderHelp(){
     ["Dòng trạng thái báo “mất kết nối” hoặc “chưa lưu được”?", "Tiến độ vẫn được giữ tạm trên máy bạn và sẽ tự đồng bộ khi kết nối lại. Nếu báo lỗi kéo dài, hãy chụp màn hình dòng trạng thái gửi cho người quản lý trang."],
     ["Giọng đọc khó nghe?", "Bấm ảnh đại diện ở góc phải, vào mục <b>Giọng đọc</b> để chọn giọng khác và tốc độ. Xem mục <b>Chọn giọng đọc</b> ở phía trên để biết cách cài thêm giọng tự nhiên cho máy của bạn."],
     ["Làm sao đổi tên hiện trên bảng xếp hạng?", "Bấm ảnh đại diện ở góc phải, sửa ô <b>Tên hiển thị</b> rồi bấm <b>Lưu</b>."],
+    ["Làm sao xóa tài khoản và dữ liệu của tôi?", "Bấm ảnh đại diện ở góc phải, chọn <b>Xóa tài khoản</b>, gõ <b>XOA</b> để xác nhận. Tài khoản, tiến độ học, tên trên bảng xếp hạng và mã giới thiệu của bạn bị xóa ngay và không khôi phục được. Xem thêm <a href=\"privacy.html\">Chính sách quyền riêng tư</a>."],
     ["Quên mật khẩu?", "Ở trang đăng nhập, bấm <b>Quên mật khẩu?</b>, nhập email và mở link trong email để đặt mật khẩu mới."]
   ];
   panel.innerHTML = `
@@ -998,6 +1059,9 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const act = a.dataset.act;
   if (act==="tour"){ openTour(); }
+  else if (act==="del-open"){ openDelete(); }
+  else if (act==="del-cancel"){ closeDelete(); }
+  else if (act==="del-confirm"){ confirmDelete(); }
   else if (act==="help-voice"){ toggleMenu(false); if (tab!=="help" || view) setTab("help"); setTimeout(() => { const v = $("#help-voice"); if (v) v.scrollIntoView({behavior:"smooth", block:"start"}); }, 60); }
   else if (act==="tour-next"){ tourStep = Math.min(TOUR.length-1, tourStep+1); drawTour(); }
   else if (act==="tour-prev"){ tourStep = Math.max(0, tourStep-1); drawTour(); }
@@ -1042,6 +1106,7 @@ document.addEventListener("click", e => {
   else if (act==="reset-yes"){ P = fresh(); save(); sel = null; renderStats(); renderPlan(); }
 });
 document.addEventListener("keydown", e => {
+  if ($("#del-dlg") && !$("#del-dlg").hidden){ if (e.key==="Escape") closeDelete(); return; }
   if ($("#tour") && !$("#tour").hidden){ if (e.key==="Escape") closeTour(); return; }
   if (e.key==="Escape" && $("#me-menu") && !$("#me-menu").hidden){ toggleMenu(false); return; }
   if (view && view.type==="cards"){

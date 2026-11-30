@@ -6,7 +6,8 @@
   const loginUrl = new URL("login.html", location.href).href;
   let mode = "login";          // login | signup | forgot | reset
   let busy = false;
-  let pwShown = false;         // đang hiện mật khẩu thì không cần ô nhập lại
+  let pwShown = false;
+  const TERMS_VERSION = "2026-11-30";   // đổi khi cập nhật Điều khoản / Chính sách         // đang hiện mật khẩu thì không cần ô nhập lại
 
   if (!sb) { $("#setup").hidden = false; $("#auth").hidden = true; return; }
   if ((window.VC_CONFIG || {}).GOOGLE_LOGIN) { $("#or").hidden = false; $("#google").hidden = false; }
@@ -29,6 +30,8 @@
     $("#f-password").hidden = m === "forgot";
     $("#f-password2").hidden = !(m === "signup" || m === "reset") || pwShown;
     $("#f-ref").hidden = m !== "signup";
+    $("#f-agree").hidden = m !== "signup";
+    $("#f-agree").classList.remove("miss");
     $("#pw-rules").hidden = !(m === "signup" || m === "reset");
     $("#pw-rules").classList.remove("miss");
     $("#password").placeholder = m === "login" ? "Mật khẩu của bạn" : "Ít nhất 8 ký tự";
@@ -110,6 +113,10 @@
     }
     if ((mode === "signup" || mode === "reset") && !pwShown && pw !== pw2) return showMsg("Hai mật khẩu chưa khớp nhau.");
     if (mode === "signup" && !name) return showMsg("Vui lòng nhập tên hiển thị.");
+    if (mode === "signup" && !$("#agree").checked) {
+      $("#f-agree").classList.add("miss");
+      return showMsg("Vui lòng đọc và tích ô đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư để tạo tài khoản.");
+    }
     const ref = mode === "signup" ? normRef($("#ref").value) : "";
     if (ref === null) return showMsg("Mã giới thiệu có dạng TÊN-8 ký tự, ví dụ NHAN-AB12CD34. Bạn có thể để trống ô này.");
 
@@ -126,7 +133,8 @@
           if (!refErr && found === false) throw new Error("REF_NOT_FOUND");
           $("#ref").value = ref;
         }
-        const meta = { full_name: name.slice(0, 40) };
+        // Lưu thời điểm đồng ý làm bằng chứng (theo Luật Bảo vệ dữ liệu cá nhân)
+        const meta = { full_name: name.slice(0, 40), terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION };
         if (ref) meta.ref_code = ref;
         const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: meta, emailRedirectTo: appUrl } });
         if (error) throw error;
@@ -158,12 +166,18 @@
       return;
     }
     if (e.target.closest("#google")) {
+      if (mode === "signup" && !$("#agree").checked) {
+        $("#f-agree").classList.add("miss");
+        showMsg("Vui lòng tích ô đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi đăng ký bằng Google.");
+        return;
+      }
       sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: appUrl } })
         .then(({ error }) => { if (error) showMsg(friendly(error)); });
     }
   });
   $("#form").addEventListener("submit", submit);
   $("#password").addEventListener("input", checkRules);
+  $("#agree").addEventListener("change", () => { if ($("#agree").checked) { $("#f-agree").classList.remove("miss"); if (/Điều khoản/.test($("#msg").textContent)) showMsg(""); } });
 
   // A password-reset link lands here with a recovery session.
   sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setMode("reset"); });
@@ -174,6 +188,7 @@
     const invite = normRef(new URLSearchParams(location.search).get("ref"));
     setMode(invite || /signup/.test(location.hash) ? "signup" : "login");
     if (invite) $("#ref").value = invite;
+    if (/deleted=1/.test(location.search)) showMsg("Tài khoản của bạn và toàn bộ dữ liệu học đã được xóa. Cảm ơn bạn đã học cùng Vocabulary Challenge!", true);
     sb.auth.getSession().then(({ data }) => { if (data.session) location.replace(appUrl); });
   }
 })();
