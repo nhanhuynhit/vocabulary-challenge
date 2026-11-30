@@ -1143,8 +1143,7 @@ async function checkAdmin(){
     const { data, error } = await SB.rpc("is_admin");
     if (error) return;
     IS_ADMIN = !!data;
-    $("#mm-admin").hidden = !IS_ADMIN; $("#admin-btn").hidden = !IS_ADMIN;
-    document.body.classList.toggle("is-admin", IS_ADMIN);
+    $("#mm-admin").hidden = !IS_ADMIN;
   }catch(e){}
 }
 function showAnnouncement(){

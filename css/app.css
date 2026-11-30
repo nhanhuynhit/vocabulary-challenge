@@ -683,27 +683,8 @@ a.mm-item{display:block;text-decoration:none}
 .mm-item.admin-link{color:#fff;background:#1B2B3A;text-align:center}
 .mm-item.admin-link:hover{background:#2C4054}
 
-/* Nút vào trang quản trị (chỉ admin thấy): tròn như nút "?" để không chiếm chỗ trên thanh trên cùng */
-.admin-btn{flex:none;width:44px;height:44px;display:inline-grid;place-items:center;border-radius:50%;background:#1B2B3A;color:#fff;text-decoration:none;box-shadow:0 2px 6px rgba(23,70,45,.12)}
-.admin-btn:hover{background:#2C4054}
-.admin-btn .ic{width:20px;height:20px}
-.admin-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:620px){.admin-btn{width:40px;height:40px}}
-/* Admin có thêm 1 nút trên thanh trên cùng: xuống 2 hàng sớm hơn một chút, và thu gọn trên điện thoại */
-@media (min-width:621px) and (max-width:1380px){
-  .is-admin .topbar{grid-template-columns:auto 1fr}
-  .is-admin .tabs{grid-column:1/-1;grid-row:2;justify-content:flex-start}
-  .is-admin .top-right{justify-content:flex-end}
-}
-@media (max-width:620px){
-  .is-admin .top-right{gap:6px}
-  .is-admin .stats{gap:6px}
-  .is-admin .stat{padding:8px 6px}
-  .is-admin .stat .sv{gap:5px}
-  .is-admin .stat .ic{width:18px;height:18px}
-}
 /* Máy tính bảng dọc / cửa sổ hẹp (621–900px): logo, tab và cụm số liệu mỗi thứ một hàng để không tràn ngang */
 @media (min-width:621px) and (max-width:900px){
-  .topbar,.is-admin .topbar{grid-template-columns:1fr}
-  .top-right,.is-admin .top-right{width:100%;justify-content:flex-end}
+  .topbar{grid-template-columns:1fr}
+  .top-right{width:100%;justify-content:flex-end}
 }
