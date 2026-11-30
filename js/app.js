@@ -1042,7 +1042,7 @@ document.addEventListener("change", e => {
 function toggleMenu(open){
   const m = $("#me-menu"); if (!m) return;
   m.hidden = !open; $("#me").setAttribute("aria-expanded", String(open));
-  if (open){ $("#mm-msg").textContent = ""; renderMe(); fillVoiceMenu(); }
+  if (open){ $("#mm-msg").textContent = ""; renderMe(); fillVoiceMenu(); checkAdmin(); }
 }
 document.addEventListener("click", e => {
   if (!e.target.closest(".me-wrap") && $("#me-menu") && !$("#me-menu").hidden) toggleMenu(false);
@@ -1133,9 +1133,18 @@ async function loadExtras(){
     const { data } = await SB.from("site_settings").select("value").eq("key", "announcement").maybeSingle();
     ANN = data && data.value; showAnnouncement();
   }catch(e){}
+  checkAdmin();
+}
+// hiện lối vào trang quản trị cho admin; nếu lần kiểm tra trước lỗi mạng thì thử lại khi mở menu
+let IS_ADMIN = null;
+async function checkAdmin(){
+  if (IS_ADMIN !== null || !SB || !MY_ID) return;
   try{
-    const { data: isAdmin, error } = await SB.rpc("is_admin");
-    if (!error && isAdmin) $("#mm-admin").hidden = false;
+    const { data, error } = await SB.rpc("is_admin");
+    if (error) return;
+    IS_ADMIN = !!data;
+    $("#mm-admin").hidden = !IS_ADMIN; $("#admin-btn").hidden = !IS_ADMIN;
+    document.body.classList.toggle("is-admin", IS_ADMIN);
   }catch(e){}
 }
 function showAnnouncement(){
