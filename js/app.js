@@ -1059,6 +1059,7 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const act = a.dataset.act;
   if (act==="tour"){ openTour(); }
+  else if (act==="ann-close"){ try{ localStorage.setItem("vc-ann-hidden", String(ANN && ANN.id)); }catch(e){} $("#announce").hidden = true; }
   else if (act==="del-open"){ openDelete(); }
   else if (act==="del-cancel"){ closeDelete(); }
   else if (act==="del-confirm"){ confirmDelete(); }
@@ -1125,6 +1126,26 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- boot ---------- */
+/* thông báo của admin + liên kết trang quản trị (bỏ qua nếu máy chủ chưa có các bảng này) */
+let ANN = null;
+async function loadExtras(){
+  try{
+    const { data } = await SB.from("site_settings").select("value").eq("key", "announcement").maybeSingle();
+    ANN = data && data.value; showAnnouncement();
+  }catch(e){}
+  try{
+    const { data: isAdmin, error } = await SB.rpc("is_admin");
+    if (!error && isAdmin) $("#mm-admin").hidden = false;
+  }catch(e){}
+}
+function showAnnouncement(){
+  const el = $("#announce"); let gone = "";
+  try{ gone = localStorage.getItem("vc-ann-hidden") || ""; }catch(e){}
+  if (!ANN || !ANN.enabled || !String(ANN.text||"").trim() || gone === String(ANN.id)){ el.hidden = true; return; }
+  el.className = "ann " + (["info","success","warning"].includes(ANN.tone) ? ANN.tone : "info");
+  $("#announce-text").textContent = ANN.text; el.hidden = false;
+}
+
 async function main(){
   renderStats(); setSave("loading");
   let ok = false;
@@ -1138,6 +1159,7 @@ async function main(){
   if (!LESSONS.some(l=>l.id===P.cur)) P.cur = LESSONS[0].id;
   rerender();
   maybeTour();
+  loadExtras();
   setSave(online ? "cloud" : "retry");
   if (online){ if (P.t > 0) flush(); loadBoard(); }
   else if (P.t > 0) flush();

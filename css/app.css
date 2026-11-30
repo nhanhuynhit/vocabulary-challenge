@@ -671,3 +671,14 @@ em.hl{font-style:normal;background:var(--marker);color:var(--ink);padding:0 3px;
 .foot-links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-family:var(--body);font-size:13px;font-weight:600}
 .foot-links a{color:inherit;text-underline-offset:3px}
 .foot-info .foot-links{display:flex;justify-content:center;margin-top:4px;font-size:12.5px}
+
+/* Thông báo của admin ở đầu trang học */
+.ann{display:flex;align-items:flex-start;gap:10px;border-radius:16px;padding:12px 14px 12px 16px;font-size:14.5px;font-weight:600;border:1px solid;box-shadow:var(--shadow)}
+.ann p{margin:0;flex:1;white-space:pre-line;overflow-wrap:anywhere}
+.ann.info{background:#E4EDFF;border-color:#C6D7FB;color:#1D4CA8}
+.ann.success{background:#E2F5E8;border-color:#BFE3CC;color:#0F6B3E}
+.ann.warning{background:#FFF1D6;border-color:#F2D59B;color:#7A4800}
+.ann-x{flex:none;border:0;background:rgba(255,255,255,.6);border-radius:50%;width:28px;height:28px;font-size:14px;line-height:1;color:inherit}
+a.mm-item{display:block;text-decoration:none}
+.mm-item.admin-link{color:#fff;background:#1B2B3A;text-align:center}
+.mm-item.admin-link:hover{background:#2C4054}

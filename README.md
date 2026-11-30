@@ -14,6 +14,7 @@ Trang web là HTML/CSS/JS thuần, **không cần build**. Phần đăng nhập 
 
 ```
 index.html            Ứng dụng chính (bắt buộc đăng nhập)
+admin.html            Trang quản trị (chỉ tài khoản admin)
 privacy.html          Chính sách quyền riêng tư
 terms.html            Điều khoản sử dụng
 login.html            Đăng nhập · Đăng ký · Quên mật khẩu · Đặt mật khẩu mới
@@ -132,6 +133,26 @@ Toàn bộ nội dung nằm trong `data/lessons.json`. Mỗi bài có dạng:
 ```
 
 Thêm tuần mới vào mảng `weeks` và bài mới vào mảng `lessons`, rồi đưa tệp lên host lại. Tiến độ của người học không bị ảnh hưởng.
+
+## Trang quản trị
+
+Trang `admin.html` giúp quản lý người dùng ngay trên web, không cần vào Supabase.
+
+**Cấp quyền admin lần đầu:** đăng ký tài khoản của bạn trên web, rồi vào Supabase → **SQL Editor** và chạy (đổi email):
+```sql
+insert into public.admins (user_id)
+select id from auth.users where email = 'email-cua-ban@example.com'
+on conflict do nothing;
+```
+Tải lại trang học, bấm ảnh đại diện sẽ thấy mục **Trang quản trị**. Các admin tiếp theo có thể được cấp ngay trong trang quản trị.
+
+Trang quản trị có các mục:
+- **Tổng quan:** số người dùng, người học hôm nay và trong 7 ngày, số tài khoản chưa xác nhận email hoặc bị khóa, người giới thiệu nhiều nhất.
+- **Người dùng:** tìm theo email, tên hoặc mã giới thiệu; xác nhận email thủ công, đổi tên vi phạm, xóa điểm xếp hạng khi nghi gian lận, khóa hoặc mở khóa, cấp hoặc gỡ quyền admin, xóa tài khoản.
+- **Thông báo:** viết thông báo hiện ở đầu trang học cho mọi người.
+- **Nhật ký:** ghi lại admin nào đã làm gì, lúc nào.
+
+Mọi thao tác đều được máy chủ kiểm tra quyền admin, nên người khác biết đường dẫn `admin.html` cũng không làm được gì. Để tránh tự khóa mình, admin không thể tự khóa, tự gỡ quyền hay tự xóa tài khoản của chính mình. Muốn khóa hoặc xóa một admin khác thì phải gỡ quyền admin của người đó trước.
 
 ## Quản lý người dùng
 

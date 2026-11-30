@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Quản trị · Vocabulary Challenge</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html" aria-label="Vocabulary Challenge, về trang học"><span>Vocabulary</span><span>Challenge</span></a>
+  <span class="role">Quản trị</span>
+  <div class="top-r">
+    <span class="who" id="who"></span>
+    <a class="btn" href="index.html">← Về trang học</a>
+  </div>
+</header>
+
+<main id="main">
+  <div class="state" id="state"><span class="spin" aria-hidden="true"></span><p>Đang kiểm tra quyền truy cập…</p></div>
+
+  <div id="app" hidden>
+    <nav class="tabs" role="tablist" aria-label="Mục quản trị">
+      <button role="tab" data-tab="overview" aria-selected="true">Tổng quan</button>
+      <button role="tab" data-tab="users" aria-selected="false">Người dùng</button>
+      <button role="tab" data-tab="announce" aria-selected="false">Thông báo</button>
+      <button role="tab" data-tab="log" aria-selected="false">Nhật ký</button>
+    </nav>
+
+    <section id="tab-overview" class="view" role="tabpanel">
+      <div class="tiles" id="tiles"></div>
+      <div class="card">
+        <h2>Người giới thiệu nhiều nhất</h2>
+        <ol class="refs" id="refs"></ol>
+      </div>
+    </section>
+
+    <section id="tab-users" class="view" role="tabpanel" hidden>
+      <div class="toolbar">
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Tìm theo email, tên hoặc mã giới thiệu" aria-label="Tìm người dùng" autocomplete="off"></label>
+        <span class="count" id="count"></span>
+      </div>
+      <div class="card flush">
+        <div class="ulist" id="ulist" role="table" aria-label="Danh sách người dùng"></div>
+      </div>
+      <div class="pager" id="pager"></div>
+    </section>
+
+    <section id="tab-announce" class="view" role="tabpanel" hidden>
+      <div class="card ann-edit">
+        <h2>Thông báo cho người học</h2>
+        <p class="hint">Hiện ở đầu trang học cho mọi người đã đăng nhập. Mỗi người có thể bấm ✕ để ẩn; khi bạn lưu nội dung mới, thông báo sẽ hiện lại cho tất cả.</p>
+        <label class="fld" for="ann-text">Nội dung <small id="ann-len">0/500</small></label>
+        <textarea id="ann-text" maxlength="500" rows="4" placeholder="Ví dụ: Tuần này đã có thêm 50 từ mới ở Tuần 9!"></textarea>
+        <div class="row2">
+          <label class="fld" for="ann-tone">Kiểu
+            <select id="ann-tone"><option value="info">Thông tin (xanh dương)</option><option value="success">Tin vui (xanh lá)</option><option value="warning">Lưu ý (vàng)</option></select>
+          </label>
+          <label class="switch"><input type="checkbox" id="ann-on"><span>Đang hiển thị</span></label>
+        </div>
+        <p class="fld">Xem trước</p>
+        <div class="ann-preview" id="ann-preview"></div>
+        <div class="acts"><button class="btn primary" id="ann-save">Lưu thông báo</button><span class="msg" id="ann-msg" role="status"></span></div>
+      </div>
+    </section>
+
+    <section id="tab-log" class="view" role="tabpanel" hidden>
+      <div class="card flush"><ul class="log" id="log"></ul></div>
+    </section>
+  </div>
+</main>
+
+<aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="d-name">
+  <div class="drawer-bg" data-act="close"></div>
+  <div class="drawer-in" id="drawer-in"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

@@ -201,3 +201,258 @@ grant insert (id, display_name, avatar_url) on public.profiles to authenticated;
 grant update (display_name, avatar_url) on public.profiles to authenticated;
 grant select, insert, update on public.progress to authenticated;
 grant select, insert, update on public.board    to authenticated;
+
+-- =====================================================================
+-- 5) QUẢN TRỊ
+--    Cấp quyền admin đầu tiên (chạy trong SQL Editor, đổi email):
+--      insert into public.admins (user_id)
+--      select id from auth.users where email = 'email-cua-ban@example.com'
+--      on conflict do nothing;
+--    Các admin sau có thể được cấp ngay trên trang Quản trị.
+-- =====================================================================
+
+-- Danh sách admin: không ai đọc/ghi trực tiếp được, chỉ qua các hàm bên dưới
+create table if not exists public.admins (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+-- Cài đặt chung của trang (thông báo cho người học...). Ai đăng nhập cũng đọc được.
+create table if not exists public.site_settings (
+  key        text primary key,
+  value      jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users(id) on delete set null
+);
+alter table public.site_settings enable row level security;
+drop policy if exists "site_settings: signed-in users can read" on public.site_settings;
+create policy "site_settings: signed-in users can read" on public.site_settings
+  for select to authenticated using (true);
+revoke all on public.site_settings from anon, authenticated;
+grant select on public.site_settings to authenticated;
+
+-- Nhật ký thao tác của admin
+create table if not exists public.admin_log (
+  id           bigserial primary key,
+  admin_id     uuid references auth.users(id) on delete set null,
+  admin_email  text,
+  action       text not null,
+  target_id    uuid,
+  target_email text,
+  detail       jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now()
+);
+alter table public.admin_log enable row level security;
+revoke all on public.admin_log from anon, authenticated;
+create index if not exists admin_log_created_idx on public.admin_log (created_at desc);
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
+create or replace function public.assert_admin()
+returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.admins where user_id = auth.uid()) then
+    raise exception 'Bạn không có quyền quản trị.' using errcode = '42501';
+  end if;
+end;
+$$;
+
+create or replace function public.admin_log_add(p_action text, p_target uuid, p_detail jsonb default '{}'::jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.admin_log (admin_id, admin_email, action, target_id, target_email, detail)
+  values (auth.uid(), (select email from auth.users where id = auth.uid()), p_action, p_target,
+          (select email from auth.users where id = p_target), coalesce(p_detail, '{}'::jsonb));
+end;
+$$;
+
+-- Số liệu tổng quan
+create or replace function public.admin_stats()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare r jsonb;
+begin
+  perform public.assert_admin();
+  select jsonb_build_object(
+    'users_total',   (select count(*) from auth.users),
+    'users_new_7d',  (select count(*) from auth.users where created_at > now() - interval '7 days'),
+    'users_new_30d', (select count(*) from auth.users where created_at > now() - interval '30 days'),
+    'active_today',  (select count(*) from public.board where updated_at > date_trunc('day', now())),
+    'active_7d',     (select count(*) from public.board where updated_at > now() - interval '7 days'),
+    'unconfirmed',   (select count(*) from auth.users where email_confirmed_at is null),
+    'banned',        (select count(*) from auth.users where banned_until is not null and banned_until > now()),
+    'admins',        (select count(*) from public.admins),
+    'words_total',   (select coalesce(sum(learned), 0) from public.board),
+    'lessons_total', (select coalesce(sum(lessons), 0) from public.board),
+    'top_referrers', coalesce((
+        select jsonb_agg(t) from (
+          select r.display_name as name, r.ref_code, count(*) as n
+          from public.profiles p join public.profiles r on r.id = p.referred_by
+          group by r.id, r.display_name, r.ref_code
+          order by count(*) desc, r.display_name limit 5) t), '[]'::jsonb)
+  ) into r;
+  return r;
+end;
+$$;
+
+-- Danh sách người dùng: tìm theo email, tên hoặc mã giới thiệu; có phân trang
+create or replace function public.admin_list_users(q text default '', lim int default 25, off int default 0)
+returns table (
+  id uuid, email text, display_name text, avatar_url text,
+  created_at timestamptz, last_sign_in_at timestamptz, email_confirmed_at timestamptz, banned_until timestamptz,
+  is_admin boolean, ref_code text, referred_by_name text, referrals bigint,
+  learned int, strong int, lessons int, streak_n int, last_active timestamptz, total bigint
+) language plpgsql stable security definer set search_path = public as $$
+declare s text := lower(trim(coalesce(q, '')));
+begin
+  perform public.assert_admin();
+  return query
+  with f as (
+    select u.id, u.email::text as email, p.display_name, p.avatar_url, u.created_at, u.last_sign_in_at,
+           u.email_confirmed_at, u.banned_until, p.ref_code, p.referred_by
+    from auth.users u left join public.profiles p on p.id = u.id
+    where s = '' or strpos(lower(u.email), s) > 0 or strpos(lower(coalesce(p.display_name, '')), s) > 0
+       or strpos(lower(coalesce(p.ref_code, '')), s) > 0
+  )
+  select f.id, f.email, f.display_name, f.avatar_url, f.created_at, f.last_sign_in_at, f.email_confirmed_at, f.banned_until,
+         exists (select 1 from public.admins a where a.user_id = f.id),
+         f.ref_code,
+         (select r.display_name from public.profiles r where r.id = f.referred_by),
+         (select count(*) from public.profiles c where c.referred_by = f.id),
+         b.learned, b.strong, b.lessons, b.streak_n, b.updated_at,
+         count(*) over ()
+  from f left join public.board b on b.user_id = f.id
+  order by f.created_at desc
+  limit greatest(1, least(coalesce(lim, 25), 100)) offset greatest(0, coalesce(off, 0));
+end;
+$$;
+
+-- Xác nhận email thủ công
+create or replace function public.admin_confirm_email(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = target;
+  perform public.admin_log_add('confirm_email', target);
+end;
+$$;
+
+-- Khóa / mở khóa tài khoản (người bị khóa không đăng nhập được)
+create or replace function public.admin_set_banned(target uuid, banned boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  if target = auth.uid() then raise exception 'Bạn không thể tự khóa tài khoản của mình.'; end if;
+  if banned and exists (select 1 from public.admins where user_id = target) then
+    raise exception 'Hãy gỡ quyền admin của người này trước khi khóa.';
+  end if;
+  update auth.users set banned_until = case when banned then now() + interval '100 years' else null end where id = target;
+  perform public.admin_log_add(case when banned then 'ban' else 'unban' end, target);
+end;
+$$;
+
+-- Đổi tên hiển thị (ví dụ tên thô tục, mạo danh)
+create or replace function public.admin_set_name(target uuid, new_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare old text; nm text := left(trim(coalesce(new_name, '')), 40);
+begin
+  perform public.assert_admin();
+  if nm = '' then raise exception 'Tên không được để trống.'; end if;
+  select display_name into old from public.profiles where id = target;
+  update public.profiles set display_name = nm where id = target;
+  perform public.admin_log_add('rename', target, jsonb_build_object('from', old, 'to', nm));
+end;
+$$;
+
+-- Đưa điểm xếp hạng về 0 (khi nghi gian lận). Điểm sẽ được tính lại từ tiến độ học thật ở lần học sau.
+create or replace function public.admin_reset_stats(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  update public.board set learned = 0, strong = 0, lessons = 0, streak_n = 0, streak_last = 0, updated_at = now()
+   where user_id = target;
+  perform public.admin_log_add('reset_stats', target);
+end;
+$$;
+
+-- Cấp / gỡ quyền admin
+create or replace function public.admin_set_admin(target uuid, make boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  if not make and target = auth.uid() then raise exception 'Bạn không thể tự gỡ quyền admin của mình.'; end if;
+  if make then
+    if exists (select 1 from auth.users where id = target and banned_until > now()) then
+      raise exception 'Không thể cấp quyền admin cho tài khoản đang bị khóa.';
+    end if;
+    insert into public.admins (user_id) values (target) on conflict do nothing;
+  else
+    delete from public.admins where user_id = target;
+  end if;
+  perform public.admin_log_add(case when make then 'grant_admin' else 'revoke_admin' end, target);
+end;
+$$;
+
+-- Xóa tài khoản người dùng (kèm toàn bộ dữ liệu)
+create or replace function public.admin_delete_user(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  if target = auth.uid() then raise exception 'Muốn xóa tài khoản của chính bạn, hãy dùng mục Xóa tài khoản trong menu.'; end if;
+  if exists (select 1 from public.admins where user_id = target) then
+    raise exception 'Hãy gỡ quyền admin của người này trước khi xóa.';
+  end if;
+  perform public.admin_log_add('delete_user', target,
+    jsonb_build_object('name', (select display_name from public.profiles where id = target)));
+  delete from auth.users where id = target;
+end;
+$$;
+
+-- Thông báo hiện trên trang học cho mọi người
+create or replace function public.admin_set_announcement(msg text, enabled boolean, tone text default 'info')
+returns void language plpgsql security definer set search_path = public as $$
+declare m text := left(trim(coalesce(msg, '')), 500);
+begin
+  perform public.assert_admin();
+  if enabled and m = '' then raise exception 'Hãy nhập nội dung thông báo.'; end if;
+  insert into public.site_settings (key, value, updated_at, updated_by)
+  values ('announcement',
+          jsonb_build_object('text', m, 'enabled', coalesce(enabled, false),
+                             'tone', case when tone in ('info', 'success', 'warning') then tone else 'info' end,
+                             'id', floor(extract(epoch from now()))::bigint),
+          now(), auth.uid())
+  on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by;
+  perform public.admin_log_add('announcement', null, jsonb_build_object('enabled', enabled, 'text', m));
+end;
+$$;
+
+-- Nhật ký gần đây
+create or replace function public.admin_recent_log(lim int default 50)
+returns setof public.admin_log language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.assert_admin();
+  return query select * from public.admin_log order by created_at desc limit greatest(1, least(coalesce(lim, 50), 200));
+end;
+$$;
+
+-- Chỉ người đã đăng nhập mới gọi được các hàm; bên trong mỗi hàm lại kiểm tra quyền admin
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'is_admin()', 'admin_stats()', 'admin_list_users(text, int, int)', 'admin_confirm_email(uuid)',
+    'admin_set_banned(uuid, boolean)', 'admin_set_name(uuid, text)', 'admin_reset_stats(uuid)',
+    'admin_set_admin(uuid, boolean)', 'admin_delete_user(uuid)', 'admin_set_announcement(text, boolean, text)',
+    'admin_recent_log(int)']
+  loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  -- các hàm nội bộ: không ai gọi trực tiếp được
+  execute 'revoke all on function public.assert_admin() from public, anon, authenticated';
+  execute 'revoke all on function public.admin_log_add(text, uuid, jsonb) from public, anon, authenticated';
+end $$;
