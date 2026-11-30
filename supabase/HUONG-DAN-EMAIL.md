@@ -51,6 +51,25 @@ Vào Supabase → **Authentication → Emails → SMTP Settings**. Tùy phiên b
 
 Bấm **Save**.
 
+### Nếu dùng Brevo thay cho Resend
+
+1. **Xác thực người gửi:** Brevo → **Senders, Domains & Dedicated IPs**.
+   - Tab **Domains:** thêm tên miền và thêm các bản ghi DNS (Brevo code, DKIM, DMARC) cho đến khi báo **Authenticated**.
+   - Không nên dùng địa chỉ Gmail hay Yahoo làm người gửi. Các hộp thư lớn hay chặn hoặc đẩy vào Spam vì thư không thật sự đi từ máy chủ của Gmail.
+2. **Lấy khóa SMTP:** Brevo → **SMTP & API** → tab **SMTP** → **Generate a new SMTP key**. Khóa có dạng `xsmtpsib-...`. Đây là **SMTP key**, không phải API key `xkeysib-...`.
+3. Điền vào Supabase:
+
+| Ô | Giá trị |
+|---|---|
+| Sender email | địa chỉ thuộc tên miền đã xác thực, ví dụ `no-reply@tenmien.vn` |
+| Sender name | `Vocabulary Challenge` |
+| Host | `smtp-relay.brevo.com` |
+| Port | `587` |
+| Username | **Login** hiện ở tab SMTP của Brevo, thường có dạng `xxxxxx@smtp-brevo.com` |
+| Password | SMTP key `xsmtpsib-...` |
+
+Gói miễn phí của Brevo giới hạn số email mỗi ngày (khoảng 300, xem con số hiện hành trên trang Brevo). Xem thư đã gửi ở Brevo → **Transactional → Logs**. Lần đầu dùng SMTP, tài khoản Brevo mới đôi khi phải chờ Brevo duyệt.
+
 ## Bước 4. Nới giới hạn gửi email
 
 Vào **Authentication → Rate Limits**. Ở mục **Rate limit for sending emails**, tăng lên khoảng `100` email/giờ (hoặc theo nhu cầu), rồi bấm **Save**.
