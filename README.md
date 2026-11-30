@@ -25,6 +25,7 @@ js/vendor/            Thư viện supabase-js 2.45.4 (MIT), đã kèm sẵn
 data/lessons.json     Toàn bộ nội dung bài học
 img/                  Linh vật, hình minh họa
 supabase/schema.sql   Cấu trúc cơ sở dữ liệu và quy tắc bảo mật
+supabase/email-templates/  Mẫu email tiếng Việt (xác nhận, đặt lại mật khẩu, đổi email)
 ```
 
 ---
@@ -107,7 +108,7 @@ Nếu thiếu bước này, link xác nhận email và link đặt lại mật k
 
 Mặc định Supabase tự gửi email xác nhận và đặt lại mật khẩu, nhưng **giới hạn chỉ vài email mỗi giờ**. Con số này chỉ đủ để thử nghiệm.
 
-Trước khi mời nhiều người, hãy cấu hình gửi email riêng: **Authentication → Emails → SMTP Settings**. Bạn có thể dùng dịch vụ gửi email như Resend, Brevo, SendGrid hoặc Amazon SES (đều có gói miễn phí hoặc rẻ).
+Trước khi mời nhiều người, hãy cấu hình gửi email riêng. Hướng dẫn từng bước với Resend nằm trong **`supabase/HUONG-DAN-EMAIL.md`**. Mẫu email tiếng Việt có sẵn trong thư mục `supabase/email-templates/`.
 
 Các thiết lập khác:
 - **Bỏ bước xác nhận email** (đăng ký xong vào học ngay): **Authentication → Providers → Email**, tắt **Confirm email**. Đổi lại, người dùng có thể đăng ký bằng email không có thật.
