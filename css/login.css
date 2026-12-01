@@ -65,7 +65,7 @@ h2{margin:0;font-family:var(--display);font-weight:900;font-size:24px}
 .agree.miss{border-color:var(--bad);background:var(--bad-soft)}
 .row{display:flex;justify-content:flex-end;margin-top:-6px}
 .link{border:0;background:none;color:var(--accent);font-weight:700;font-size:13.5px;padding:0;text-decoration:underline;text-underline-offset:3px}
-.msg{margin:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--bad-soft);color:var(--bad)}
+.msg{white-space:pre-line;margin:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--bad-soft);color:var(--bad)}
 .msg.ok{background:var(--accent-soft);color:var(--accent)}
 .btn{border-radius:14px;padding:13px 16px;font-family:var(--display);font-weight:900;font-size:16px;border:1.5px solid transparent;display:flex;align-items:center;justify-content:center;gap:10px}
 .btn.primary{background:linear-gradient(180deg,#1E8E57,#137044);color:#fff;box-shadow:0 8px 18px rgba(19,112,68,.28)}

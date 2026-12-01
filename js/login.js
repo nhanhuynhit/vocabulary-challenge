@@ -85,11 +85,16 @@
     if (/already registered|already been registered|user already exists/i.test(s)) return "Email này đã có tài khoản. Hãy chuyển sang Đăng nhập.";
     if (/weak.?password|password should (be|contain)|pwned|leaked/i.test(s) || (err && err.code === "weak_password"))
       return /pwned|leaked/i.test(s) ? "Mật khẩu này đã từng bị lộ trên mạng. Hãy chọn mật khẩu khác." : "Mật khẩu chưa đủ mạnh: cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.";
-    if (/email.*rate limit|over_email_send_rate_limit/i.test(s) || (err && err.code === "over_email_send_rate_limit"))
-      return "Hệ thống đã gửi quá nhiều email xác nhận trong giờ qua nên tạm thời chưa tạo thêm tài khoản được. Vui lòng thử lại sau khoảng 1 giờ, hoặc báo cho chủ trang biết.";
+    const code = String((err && err.code) || "");
+    const detail = "\n\nChi tiết kỹ thuật: " + s + (code ? " (" + code + ")" : "");
+    const wait = s.match(/after (\d+) seconds?/i);
+    if (wait)
+      return "Vì lý do bảo mật, mỗi email chỉ được gửi lại sau một khoảng ngắn. Vui lòng đợi " + wait[1] + " giây rồi bấm lại." + detail;
+    if (/email.*rate limit|over_email_send_rate_limit/i.test(s) || code === "over_email_send_rate_limit")
+      return "Hệ thống đã gửi quá nhiều email xác nhận trong giờ qua nên tạm thời chưa tạo thêm tài khoản được. Vui lòng thử lại sau khoảng 1 giờ, hoặc báo cho chủ trang biết." + detail;
     if (/rate limit|too many/i.test(s)) return "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.";
     if (/error sending .*email|sending (confirmation|recovery|magic link) email/i.test(s))
-      return "Hệ thống chưa gửi được email (lỗi cấu hình gửi thư của trang). Vui lòng thử lại sau hoặc báo cho chủ trang biết.";
+      return "Hệ thống chưa gửi được email (lỗi cấu hình gửi thư của trang). Vui lòng thử lại sau hoặc báo cho chủ trang biết." + detail;
     if (/invalid.*email|email.*invalid/i.test(s)) return "Địa chỉ email không hợp lệ.";
     if (/session missing|expired|invalid.*token|otp/i.test(s)) return "Link đặt lại mật khẩu đã hết hạn. Hãy bấm Quên mật khẩu để nhận link mới.";
     if (/network|fetch/i.test(s)) return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
