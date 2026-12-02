@@ -5,6 +5,8 @@ Web học 2000 từ tiếng Anh cốt lõi cho người đi làm. Hiện đã c�
 Các phần chính:
 - **Đăng nhập:** email và mật khẩu, kèm đăng nhập bằng Google (tùy chọn)
 - **Bài học:** đám mây từ, phiên âm, V1–V2–V3, gia đình từ, từ liên quan, 3 câu ví dụ A1/A2/B1 và bài tập nhanh
+- **Hội thoại công sở:** mỗi bài có một đoạn hội thoại ở nơi làm việc dùng lại đủ 10 từ, có nghe đọc và bản dịch (`data/dialogues.json`)
+- **Luyện nói:** nút micro trên thẻ từ và từng câu hội thoại; trình duyệt nhận giọng và chấm điểm (chạy tốt nhất trên Chrome, Edge)
 - **Recall:** ôn bằng thẻ lật theo lịch lặp lại ngắt quãng (1, 3, 7, 14, 30, 60 ngày)
 - **Giữ động lực:** thẻ Nhiệm vụ hôm nay, màn ăn mừng khi xong bài (chuỗi ngày, số từ, thứ hạng, cột mốc), ngày nghỉ phép giữ chuỗi, nút "Tôi biết từ này rồi"
 - **Lộ trình** và **Bảng xếp hạng** (cập nhật theo thời gian thực)
@@ -25,6 +27,7 @@ js/app.js             Logic ứng dụng
 js/login.js           Logic đăng nhập
 js/vendor/            Thư viện supabase-js 2.45.4 (MIT), đã kèm sẵn
 data/lessons.json     Toàn bộ nội dung bài học
+data/dialogues.json   Hội thoại công sở cho từng bài (từ vựng đánh dấu *từ* hoặc *dạng|gốc*)
 img/                  Linh vật, hình minh họa
 supabase/schema.sql   Cấu trúc cơ sở dữ liệu và quy tắc bảo mật
 supabase/email-templates/  Mẫu email tiếng Việt (xác nhận, đặt lại mật khẩu, đổi email)

@@ -752,3 +752,43 @@ a.mm-item{display:block;text-decoration:none}
 .confetti i:nth-child(5n){background:#FFC21A}.confetti i:nth-child(5n+1){background:#22A262}.confetti i:nth-child(5n+2){background:#2F6FE0}.confetti i:nth-child(5n+3){background:#E5484D}.confetti i:nth-child(5n+4){background:#F59E0B;border-radius:50%;width:10px;height:10px}
 @keyframes fall{0%{opacity:1;transform:translateY(0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translateY(520px) rotate(540deg)}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}.done-owl,.ds{animation:none}.td-streak.lit .flame{animation:none}}
+
+/* ---------- Hội thoại công sở ---------- */
+.dlg-card{display:flex;flex-direction:column;gap:12px}
+.dlg-tools{display:flex;gap:8px;flex-wrap:wrap}
+.dlg-tools .btn{display:inline-flex;align-items:center;gap:6px}
+.dlg-tools .ic{width:16px;height:16px}
+.dlg-scene{margin:0;color:var(--muted);font-size:14px}
+.dlg{display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,#F6FAF7,#F1F7F3);border:1px solid var(--line);border-radius:18px;padding:14px}
+.dl{display:flex;align-items:flex-end;gap:8px;max-width:86%}
+.dl.mine{align-self:flex-end;flex-direction:row-reverse}
+.dl-av{flex:none;width:30px;height:30px;border-radius:50%;color:#fff;display:grid;place-items:center;font-family:var(--display);font-weight:900;font-size:13px}
+.bubble{background:#fff;border:1px solid #E3ECE6;border-radius:16px 16px 16px 4px;padding:9px 12px 7px;box-shadow:0 1px 2px rgba(23,70,45,.05);min-width:0;transition:box-shadow .2s,border-color .2s}
+.dl.mine .bubble{background:#EAF7EF;border-color:#CDEBD8;border-radius:16px 16px 4px 16px}
+.dl.playing .bubble{border-color:var(--accent-2);box-shadow:0 0 0 3px var(--accent-soft)}
+.bubble .who{display:block;font-size:12px;font-weight:800;margin-bottom:1px}
+.bubble .en{margin:0;font-size:15.5px;line-height:1.5}
+.bubble .vi{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.45}
+.dlg-card.no-vi .bubble .vi{display:none}
+.dw{border:0;background:#FFF3C4;color:#1B2B3A;font:inherit;font-weight:700;padding:0 3px;border-radius:5px;cursor:pointer;box-shadow:inset 0 -2px 0 #FFC933}
+.dw:hover{background:#FFE58A}
+.dl-acts{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}
+.dlg-tip{margin:0;font-size:13.5px;color:#5B4A1F;background:#FFF9EA;border-radius:12px;padding:8px 12px}
+
+/* ---------- Luyện nói ---------- */
+.mic{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid #CFE0D6;background:#fff;color:var(--accent);cursor:pointer;padding:0;vertical-align:middle}
+.mic .ic{width:16px;height:16px}
+.mic:hover{background:var(--accent-soft)}
+.mic.on{background:#E5484D;border-color:#E5484D;color:#fff;animation:micPulse 1.2s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.45)}50%{box-shadow:0 0 0 7px rgba(229,72,77,0)}}
+.d-ipa .mic{margin-left:2px}
+.sfb{display:block;font-size:13px;line-height:1.4;font-weight:600}
+.sfb:empty{display:none}
+.dl-acts .sfb{flex-basis:100%}
+.sfb.wait{color:var(--muted)}
+.sfb.ok{color:var(--accent)}
+.sfb.mid{color:#9A5B00}
+.sfb.bad{color:var(--bad)}
+.sfb .heard{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
+@media (max-width:620px){.dl{max-width:94%}.dlg{padding:10px}}
+@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}

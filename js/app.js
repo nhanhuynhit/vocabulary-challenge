@@ -229,15 +229,16 @@ function pickVoice(){
   const want = prefGet(VOICE_KEY, "");
   return (want && VOICES.find(v => v.voiceURI === want)) || VOICES[0] || null;
 }
+function utter(text){
+  if (!VOICES.length) loadVoices();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice();
+  if (v){ u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
+  u.rate = parseFloat(prefGet(RATE_KEY, "0.9")) || .9;
+  return u;
+}
 function say(text){
-  try{
-    if (!VOICES.length) loadVoices();
-    const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice();
-    if (v){ u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
-    u.rate = parseFloat(prefGet(RATE_KEY, "0.9")) || .9;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }catch(e){}
+  try{ dlgStop(); speechSynthesis.cancel(); speechSynthesis.speak(utter(text)); }catch(e){}
 }
 function fillVoiceMenu(){
   const sel = document.getElementById("mm-voice"); if (!sel) return;
@@ -361,6 +362,7 @@ function renderWeekbar(){
   </div>`;
 }
 function renderLesson(){
+  dlgStop();
   panel.className = "panel bare";
   const L = lessonById(P.cur);
   if (!sel || WORDS[sel]?.lesson !== L.id){ sel = L.words[0].w; selFam = null; qi = 0; Q = null; famOpen = false; }
@@ -379,6 +381,7 @@ function renderLesson(){
       <section class="card qcard" id="quick" aria-label="Bài tập nhanh"></section>
       <section class="card fcard" id="fam-box" aria-label="Gia đình từ và từ liên quan"></section>
     </div>
+    ${renderDialog(L)}
     <div class="actbar card">
       <div class="tip">${I.bulb}${P.done[L.id] ? `<span class="done-tag">Đã hoàn thành bài này ngày ${fmtDay(P.done[L.id])}. Bạn có thể kiểm tra lại bất cứ lúc nào.</span>` : `<span>Xem hết 10 từ, nghe phát âm, đọc to câu ví dụ, rồi làm bài kiểm tra nhanh.</span>`}</div>
       <div class="btns">
@@ -427,8 +430,8 @@ function renderDetail(){
   $("#detail").innerHTML = `${SPARKLES}
     <div class="whead"><span class="wicon">${I.book}</span>
       <div style="min-width:0"><div class="d-word">${esc(w.w)}</div>
-        <div class="d-ipa"><span class="ipa">${esc(w.ipa)}</span>${speakBtn(w.w,"sm")}<span class="pos">${esc(w.pos)}</span></div>
-        <div class="d-vi">${esc(w.vi)}</div></div></div>
+        <div class="d-ipa"><span class="ipa">${esc(w.ipa)}</span>${speakBtn(w.w,"sm")}${micBtn(w.w, "wfb")}<span class="pos">${esc(w.pos)}</span></div>
+        <div class="d-vi">${esc(w.vi)}</div><span class="sfb" id="wfb" role="status"></span></div></div>
     ${forms}
     <div class="exs">${w.exs.map(e => `
       <div class="exr"><span class="lvt lv${e.lv}" title="${LEVELS[e.lv]}">${["A1","A2","B1"][e.lv]}</span>
@@ -455,6 +458,118 @@ function renderFam(w){
         <div class="ft"><b>${esc(it.form)}</b><span class="rk ${it.cls}">${esc(it.tag)}</span>${it.ipa ? `<span class="ipa sm">${esc(it.ipa)}</span>` : ""}</div>
         ${it.note ? "" : speakBtn(it.form.replace(/\s*\(.*?\)/g,""),"sm")}<p>${esc(it.vi)}</p></div>`).join("")}</div>`
       : `<p class="muted" style="margin:0">Từ này chưa có từ liên quan.</p>`}`;
+}
+
+/* ---------- hội thoại công sở ---------- */
+let DLG = {}, dlgPlaying = null;
+const DLG_MARK = /\*([^*|]+)(?:\|([^*]+))?\*/g;
+const dlgPlain = s => s.replace(DLG_MARK, "$1");
+const dlgHtml = s => esc(s).replace(DLG_MARK, (m, f, b) => `<button class="dw" data-dw="${(b || f).toLowerCase()}" title="Xem thẻ từ">${f}</button>`);
+const SPK_COLORS = ["#2F6FE0","#E07F0A","#8B5CF6","#0E9F6E","#D04545"];
+function renderDialog(L){
+  const d = DLG[L.id]; if (!d) return "";
+  const showVi = prefGet("vc-dlg-vi", "1") === "1";
+  const others = [...new Set(d.lines.map(l => l[0]).filter(w => w !== "Minh"))];
+  return `<section class="card dlg-card${showVi ? "" : " no-vi"}" id="dlg" aria-label="Hội thoại công sở">
+    <div class="card-head"><h3>${I.chat}Hội thoại công sở</h3>
+      <div class="dlg-tools"><button class="btn sm primary" data-act="dlg-play" id="dlg-play">${I.play}Nghe cả đoạn</button>
+      <button class="btn sm white" data-act="dlg-vi">${showVi ? "Ẩn" : "Hiện"} bản dịch</button></div></div>
+    <p class="dlg-scene">${esc(d.scene)} Bấm vào từ được tô màu để xem lại thẻ từ.</p>
+    <div class="dlg">${d.lines.map(([who, en, vi], i) => {
+      const me = who === "Minh", col = me ? "#17804F" : SPK_COLORS[others.indexOf(who) % SPK_COLORS.length];
+      return `<div class="dl${me ? " mine" : ""}" data-li="${i}">
+        <span class="dl-av" style="background:${col}" aria-hidden="true">${esc(who.replace(/^(Mr\.|Ms\.)\s*/, "")[0] || "?")}</span>
+        <div class="bubble"><span class="who" style="color:${col}">${esc(who)}</span>
+          <p class="en">${dlgHtml(en)}</p><p class="vi">${esc(vi)}</p>
+          <div class="dl-acts">${speakBtn(dlgPlain(en), "sm")}${micBtn(dlgPlain(en), "dlfb" + i)}<span class="sfb" id="dlfb${i}" role="status"></span></div>
+        </div></div>`; }).join("")}</div>
+    ${SR ? `<p class="dlg-tip">🎤 <b>Đóng vai Minh:</b> bấm micro ở các câu bên phải và đọc to. Máy sẽ chấm xem bạn nói đúng bao nhiêu.</p>` : ""}
+  </section>`;
+}
+function dlgStop(){
+  if (!dlgPlaying) return;
+  dlgPlaying = null;
+  try{ speechSynthesis.cancel(); }catch(e){}
+  document.querySelectorAll(".dl.playing").forEach(x => x.classList.remove("playing"));
+  const b = $("#dlg-play"); if (b) b.innerHTML = `${I.play}Nghe cả đoạn`;
+}
+function dlgPlayAll(){
+  if (dlgPlaying){ dlgStop(); return; }
+  const d = DLG[P.cur]; if (!d) return;
+  const voices = [...new Set(d.lines.map(l => l[0]))];
+  try{ speechSynthesis.cancel(); }catch(e){}
+  const run = dlgPlaying = {i: 0};
+  $("#dlg-play").innerHTML = "■ Dừng";
+  const next = () => {
+    if (dlgPlaying !== run) return;
+    document.querySelectorAll(".dl.playing").forEach(x => x.classList.remove("playing"));
+    if (run.i >= d.lines.length) return dlgStop();
+    const el = document.querySelector(`.dl[data-li="${run.i}"]`);
+    if (el){ el.classList.add("playing"); el.scrollIntoView({block: "nearest", behavior: "smooth"}); }
+    const u = utter(dlgPlain(d.lines[run.i][1]));
+    u.pitch = [1, 1.25, .85, 1.12, .95][voices.indexOf(d.lines[run.i][0]) % 5];
+    u.onend = u.onerror = () => { if (dlgPlaying === run){ run.i++; setTimeout(next, 380); } };
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+
+/* ---------- luyện nói: nhận giọng bằng trình duyệt rồi so với câu mẫu ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const micBtn = (t, fb) => SR ? `<button class="mic" data-mic="${esc(t)}" data-fb="${fb}" aria-label="Luyện nói: ${esc(t)}" title="Bấm rồi đọc to (trình duyệt sẽ nhận giọng nói của bạn)">${MIC}</button>` : "";
+const SR_ERR = {
+  "not-allowed": "Trình duyệt chưa được phép dùng micro. Bấm biểu tượng ổ khóa cạnh địa chỉ web, cho phép Micro rồi thử lại.",
+  "service-not-allowed": "Trình duyệt này chưa cho phép nhận giọng nói. Hãy thử Chrome hoặc Edge.",
+  "no-speech": "Chưa nghe thấy gì. Bấm micro rồi đọc to, rõ hơn nhé.",
+  "audio-capture": "Không tìm thấy micro trên thiết bị.",
+  "network": "Nhận giọng nói cần kết nối mạng. Kiểm tra mạng rồi thử lại."
+};
+const spTok = s => s.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(Boolean);
+function lev(a, b){
+  const d = Array.from({length: a.length + 1}, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function lcsLen(a, b){
+  const d = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = a[i-1] === b[j-1] ? d[i-1][j-1] + 1 : Math.max(d[i-1][j], d[i][j-1]);
+  return d[a.length][b.length];
+}
+function speechScore(target, alts){
+  const T = spTok(target); let best = {pct: 0, heard: alts[0] || ""};
+  for (const alt of alts){
+    const H = spTok(alt); if (!H.length) continue;
+    const pct = T.length === 1
+      ? Math.max(...H.map(h => h === T[0] ? 1 : 1 - lev(h, T[0]) / Math.max(h.length, T[0].length)))
+      : lcsLen(T, H) / T.length;
+    if (pct > best.pct) best = {pct, heard: alt};
+  }
+  return best;
+}
+function setFb(el, cls, html){ if (!el) return; el.className = "sfb" + (cls ? " " + cls : ""); el.innerHTML = html; }
+let rec = null;
+function listen(btn){
+  if (rec){ try{ rec.abort(); }catch(e){} return; }
+  const target = btn.dataset.mic, fb = document.getElementById(btn.dataset.fb);
+  dlgStop(); try{ speechSynthesis.cancel(); }catch(e){}
+  const r = new SR(); r.lang = "en-US"; r.interimResults = false; r.continuous = false; r.maxAlternatives = 5;
+  let done = false; rec = r; btn.classList.add("on");
+  setFb(fb, "wait", "🎤 Đang nghe… hãy đọc to");
+  r.onresult = e => {
+    done = true;
+    const res = speechScore(target, Array.from(e.results[0], a => a.transcript)), pct = Math.round(res.pct * 100);
+    const heard = `<span class="heard">Máy nghe: “${esc(res.heard)}”</span>`;
+    if (res.pct >= .85) setFb(fb, "ok", `Chuẩn rồi! 🎉 ${pct}% ${heard}`);
+    else if (res.pct >= .6) setFb(fb, "mid", `Khá tốt: ${pct}%. Nghe mẫu rồi thử lại nhé. ${heard}`);
+    else setFb(fb, "bad", `Chưa giống lắm (${pct}%). Bấm loa nghe mẫu, rồi đọc chậm và rõ hơn. ${heard}`);
+  };
+  r.onerror = e => { done = true; setFb(fb, e.error === "aborted" ? "" : "bad", e.error === "aborted" ? "" : (SR_ERR[e.error] || "Không nhận được giọng nói, thử lại nhé.")); };
+  r.onend = () => { btn.classList.remove("on"); if (rec === r) rec = null; if (!done) setFb(fb, "bad", SR_ERR["no-speech"]); };
+  try{ r.start(); }catch(e){ rec = null; btn.classList.remove("on"); setFb(fb, "bad", "Không bật được micro. Hãy thử lại."); }
 }
 
 /* quick exercise: one gap-fill per lesson word, in order; options are other forms of the same word */
@@ -1094,6 +1209,7 @@ function renderHelp(){
   panel.className = "panel bare";
   const faq = [
     ["Mã giới thiệu là gì? Tôi xem mã của mình ở đâu?", "Mỗi tài khoản có một mã riêng gồm <b>tên gọi viết không dấu</b> và 8 ký tự ngẫu nhiên. Ví dụ bạn tên Chí Nhân thì mã có dạng <b>NHAN-AB12CD34</b>. Mã giữ nguyên kể cả khi bạn đổi tên hiển thị. Bấm vào <b>avatar ở góc phải</b> để xem mã, bấm <b>Sao chép</b> để gửi mã, hoặc <b>Sao chép link mời</b> để gửi link đăng ký có điền sẵn mã. Bạn bè nhập mã vào ô <b>Mã người giới thiệu</b> khi đăng ký (ô này không bắt buộc). Số người bạn đã giới thiệu cũng hiện ngay dưới mã."],
+    ["Hội thoại công sở và luyện nói dùng thế nào?", "Mỗi bài có một đoạn <b>hội thoại ở nơi làm việc</b> dùng lại đủ 10 từ của bài, nằm dưới thẻ từ. Bấm <b>Nghe cả đoạn</b> để nghe, bấm vào từ được tô màu để xem lại thẻ từ. Bấm nút <b>micro</b> 🎤 (trên thẻ từ hoặc từng câu hội thoại) rồi đọc to: trình duyệt nhận giọng nói và chấm xem bạn nói giống câu mẫu bao nhiêu phần trăm. Luyện nói chạy tốt nhất trên Chrome và Edge; lần đầu trình duyệt sẽ hỏi quyền dùng micro."],
     ["Nút “Tôi biết từ này rồi” dùng để làm gì?", "Nếu đã biết chắc một từ, bấm nút này trên thẻ từ. Từ đó được <b>bỏ qua trong bài kiểm tra</b> và tính là đã học, nhưng vẫn được hỏi lại sau <b>7 ngày</b> để chắc bạn còn nhớ. Bấm nhầm thì chọn <b>Bỏ đánh dấu</b>."],
     ["Lỡ bận một ngày thì chuỗi ngày học có mất không?", "Không. Mỗi 7 ngày bạn có <b>1 ngày nghỉ phép</b>: bỏ học đúng 1 ngày, hôm sau học tiếp thì chuỗi vẫn được giữ. Nếu đã dùng ngày nghỉ phép trong 7 ngày qua, hoặc nghỉ từ 2 ngày trở lên, chuỗi sẽ bắt đầu lại từ 1. Xem số ngày nghỉ phép còn lại ở thẻ <b>Nhiệm vụ hôm nay</b>."],
     ["Tôi đã xem hết từ nhưng “Từ đã học” vẫn là 0?", "Từ chỉ được tính là đã học khi bạn làm xong phần <b>Kiểm tra nhanh &amp; hoàn thành</b> ở cuối bài. Xem từ thôi thì chưa được tính."],
@@ -1187,6 +1303,9 @@ document.addEventListener("click", e => {
   if (!e.target.closest(".me-wrap") && $("#me-menu") && !$("#me-menu").hidden) toggleMenu(false);
   if (e.target.closest("#me-menu [data-tab]")) toggleMenu(false);
   const s = e.target.closest("[data-say]"); if (s){ say(s.dataset.say); return; }
+  const mic = e.target.closest("[data-mic]"); if (mic){ listen(mic); return; }
+  const dw = e.target.closest("[data-dw]");
+  if (dw && WORDS[dw.dataset.dw]){ sel = dw.dataset.dw; selFam = null; renderLesson(); setTimeout(() => { const d = $("#detail"); if (d) d.scrollIntoView({behavior:"smooth", block:"center"}); }, 40); return; }
   const tb = e.target.closest("[data-tab]"); if (tb){ setTab(tb.dataset.tab); return; }
   const cw = e.target.closest(".cw"); if (cw){ selectWord(cw.dataset.word, cw.dataset.fam || null); return; }
   const wb = e.target.closest("[data-week]"); if (wb){ pickWeek = +wb.dataset.week; renderLesson(); return; }
@@ -1237,6 +1356,8 @@ document.addEventListener("click", e => {
   else if (act==="hint"){ const it = view.items[view.i]; if (view.hints < expected(it).length-1){ view.hints = Math.max(1,view.hints)+1; updateMask(); $("#ans")?.focus(); } }
   else if (act==="next"){ view.i++; renderQuiz(); }
   else if (act==="quit" || act==="back"){ view = null; rerender(); }
+  else if (act==="dlg-play"){ dlgPlayAll(); }
+  else if (act==="dlg-vi"){ const on = prefGet("vc-dlg-vi","1") !== "1"; prefSet("vc-dlg-vi", on ? "1" : "0"); const c = $("#dlg"); if (c) c.classList.toggle("no-vi", !on); a.textContent = (on ? "Ẩn" : "Hiện") + " bản dịch"; }
   else if (act==="home"){ setTab("lesson"); window.scrollTo({top:0, behavior:"smooth"}); }
   else if (act==="know" || act==="unknow"){ toggleKnown(sel, act==="know"); }
   else if (act==="go-lesson"){ const id = a.dataset.id; if (id && id!==P.cur){ P.cur = id; pickWeek = lessonById(id).week; sel = null; save(); } view = null; tab = "lesson"; renderLesson(); setTimeout(() => { const g = $(".lgrid"); if (g) g.scrollIntoView({behavior:"smooth", block:"start"}); }, 50); }
@@ -1303,8 +1424,10 @@ async function main(){
   if (!ok) return;
   renderMe();
   try{
+    const dlgP = fetch("data/dialogues.json").then(x => x.ok ? x.json() : null).catch(() => null);
     const r = await fetch("data/lessons.json"); if (!r.ok) throw new Error(r.status);
     buildIndex(await r.json());
+    const dj = await dlgP; DLG = (dj && dj.dialogues) || {};
   }catch(e){ panel.className = "panel"; panel.innerHTML = `<div class="empty"><h2>Không tải được bài học</h2><p>Tải lại trang để thử lại.</p></div>`; return; }
   if (!LESSONS.some(l=>l.id===P.cur)) P.cur = LESSONS[0].id;
   rerender();

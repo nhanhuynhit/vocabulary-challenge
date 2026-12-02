@@ -7,7 +7,7 @@
   let mode = "login";          // login | signup | forgot | reset
   let busy = false;
   let pwShown = false;
-  const TERMS_VERSION = "2026-11-30";   // đổi khi cập nhật Điều khoản / Chính sách         // đang hiện mật khẩu thì không cần ô nhập lại
+  const TERMS_VERSION = "2026-12-02";   // đổi khi cập nhật Điều khoản / Chính sách         // đang hiện mật khẩu thì không cần ô nhập lại
 
   if (!sb) { $("#setup").hidden = false; $("#auth").hidden = true; return; }
   if ((window.VC_CONFIG || {}).GOOGLE_LOGIN) { $("#or").hidden = false; $("#google").hidden = false; }
