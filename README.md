@@ -6,6 +6,7 @@ Các phần chính:
 - **Đăng nhập:** email và mật khẩu, kèm đăng nhập bằng Google (tùy chọn)
 - **Bài học:** đám mây từ, phiên âm, V1–V2–V3, gia đình từ, từ liên quan, 3 câu ví dụ A1/A2/B1 và bài tập nhanh
 - **Recall:** ôn bằng thẻ lật theo lịch lặp lại ngắt quãng (1, 3, 7, 14, 30, 60 ngày)
+- **Giữ động lực:** thẻ Nhiệm vụ hôm nay, màn ăn mừng khi xong bài (chuỗi ngày, số từ, thứ hạng, cột mốc), ngày nghỉ phép giữ chuỗi, nút "Tôi biết từ này rồi"
 - **Lộ trình** và **Bảng xếp hạng** (cập nhật theo thời gian thực)
 - **Mã giới thiệu:** mỗi tài khoản có mã riêng gồm tên gọi viết không dấu và 8 ký tự ngẫu nhiên, ví dụ Chí Nhân → `NHAN-AB12CD34`; ô người giới thiệu khi đăng ký là tùy chọn
 - **Lưu tiến độ:** theo từng tài khoản trên máy chủ, nên dùng được trên mọi thiết bị

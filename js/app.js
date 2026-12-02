@@ -37,7 +37,7 @@ function buildIndex(d){
 const lessonById = id => LESSONS.find(l => l.id===id) || LESSONS[0];
 
 /* ---------- progress state ---------- */
-const fresh = () => ({v:1, t:0, cur:"w1d1", done:{}, seen:{}, srs:{}, streak:{n:0,last:null}});
+const fresh = () => ({v:1, t:0, cur:"w1d1", done:{}, seen:{}, srs:{}, known:{}, streak:{n:0,last:null,fz:0}});
 let LS_KEY = "vc-progress-guest";
 function loadLocal(){ try{ const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 let P = fresh();
@@ -55,6 +55,7 @@ function mergeProgress(a, b){
     const x = a.srs[w], y = m.srs[w];
     if (!y || x[1] > y[1] || (x[1]===y[1] && x[0] > y[0])) m.srs[w] = x;
   }
+  m.known = Object.assign({}, b.known, a.known);
   const sa = a.streak||{n:0,last:null}, sb = b.streak||{n:0,last:null};
   m.streak = (sa.last||0) > (sb.last||0) ? sa : (sb.last||0) > (sa.last||0) ? sb : (sa.n >= sb.n ? sa : sb);
   return m;
@@ -174,10 +175,23 @@ async function loadBoard(){
   if (tab==="rank" && !view) renderRank();
 }
 
+/* Chuỗi ngày học có "ngày nghỉ phép": bỏ đúng 1 ngày thì chuỗi vẫn giữ, tối đa 1 lần mỗi 7 ngày. */
+const REST_GAP = 7;
+let STREAK_SAVED = false;   // true khi lần học vừa rồi đã dùng ngày nghỉ phép để giữ chuỗi
+const restReady = (st, t=today()) => !st.fz || st.fz <= t - REST_GAP;
+function streakAlive(st, t=today()){
+  if (!st || !st.last) return false;
+  const g = t - st.last;
+  return g <= 1 || (g === 2 && restReady(st, t));
+}
+const streakNow = () => streakAlive(P.streak) ? P.streak.n : 0;
 function touchStreak(){
-  const t = today();
-  if (P.streak.last === t) return;
-  P.streak = {n: P.streak.last === t-1 ? P.streak.n+1 : 1, last: t};
+  const t = today(), st = P.streak;
+  if (st.last === t) return;
+  const g = st.last ? t - st.last : 99;
+  if (g === 1) P.streak = {n: st.n + 1, last: t, fz: st.fz || 0};
+  else if (g === 2 && restReady(st, t)){ P.streak = {n: st.n + 1, last: t, fz: t - 1}; STREAK_SAVED = true; }
+  else P.streak = {n: 1, last: t, fz: st.fz || 0};
 }
 const learnedWords = () => Object.keys(P.srs).filter(w => WORDS[w]);
 const dueWords = (day=today()) => learnedWords().filter(w => P.srs[w][1] <= day);
@@ -250,7 +264,7 @@ function renderStats(){
   $("#rt-pct").textContent = (pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct)) + "%";
   $("#rt-bar").style.width = Math.max(nL ? 1.5 : 0, pct) + "%";
   $("#st-due").textContent = due;
-  $("#st-streak").textContent = P.streak.last >= today()-1 ? P.streak.n : 0;
+  $("#st-streak").textContent = streakNow();
   const b = $("#tab-due"); b.hidden = !due; b.textContent = due;
 }
 
@@ -299,6 +313,37 @@ const SPARKLES = `<svg class="deco" viewBox="0 0 120 90" aria-hidden="true">
 /* ---------- lesson tab ---------- */
 let sel = null, selFam = null, pickWeek = null, famOpen = false;
 let qi = 0, Q = null; const qHist = [];
+const WEEKDAY_FULL = ["Chủ nhật","Thứ hai","Thứ ba","Thứ tư","Thứ năm","Thứ sáu","Thứ bảy"];
+function renderToday(){
+  const t = today(), now = new Date(), due = dueWords().length, hasWords = learnedWords().length > 0;
+  const learnedToday = Object.values(P.done).some(d => d === t);
+  const next = LESSONS.find(l => !P.done[l.id]);
+  const st = P.streak, alive = streakAlive(st, t), n = alive ? st.n : 0, studied = st.last === t;
+  const tasks = [
+    { done: hasWords && !due, off: !hasWords,
+      title: due ? `Ôn ${due} từ đến hạn` : hasWords ? "Đã ôn xong các từ đến hạn" : "Ôn từ đến hạn",
+      sub: due ? `khoảng ${Math.max(2, Math.round(due * 0.4))} phút · ôn trước để không quên` : hasWords ? "Tuyệt! Không còn từ nào chờ ôn." : "Sẽ có từ cần ôn từ ngày mai, sau bài học đầu tiên.",
+      btn: due ? `<button class="btn sm primary" data-act="recall-due">Ôn ngay</button>` : "" },
+    { done: learnedToday, off: !next && !learnedToday,
+      title: learnedToday ? "Đã học bài mới hôm nay" : next ? `Học Bài ${next.day}: ${next.title}` : "Đã học hết các bài hiện có",
+      sub: learnedToday ? "Học thêm bài nữa nếu bạn còn hứng nhé!" : next ? `Tuần ${next.week} · 10 từ · khoảng 15 phút` : "Bài mới sẽ sớm được mở. Hãy tiếp tục ôn mỗi ngày.",
+      btn: !learnedToday && next ? `<button class="btn sm ${due ? "" : "primary"}" data-act="go-lesson" data-id="${next.id}">Học bài</button>` : "" }
+  ];
+  const doneAll = tasks.every(x => x.done || x.off) && tasks.some(x => x.done);
+  let rest = "";
+  if (alive && !studied && t - st.last === 2) rest = `<b>Hôm qua bạn nghỉ.</b> Học hôm nay để dùng ngày nghỉ phép và giữ chuỗi ${st.n} ngày.`;
+  else if (alive && !studied && n) rest = `Học hôm nay để giữ chuỗi ${n} ngày nhé!`;
+  else if (restReady(st, t)) rest = "🛡️ Còn 1 ngày nghỉ phép tuần này: lỡ bận 1 ngày, chuỗi vẫn được giữ.";
+  else { const d = st.fz + REST_GAP - t; rest = `🛡️ Đã dùng ngày nghỉ phép, có lại sau ${d} ngày.`; }
+  return `<section class="today card${doneAll ? " all-done" : ""}" aria-label="Nhiệm vụ hôm nay">
+    <div class="td-head"><div><h3>${doneAll ? "Xong nhiệm vụ hôm nay! 🎉" : "Nhiệm vụ hôm nay"}</h3><small>${WEEKDAY_FULL[now.getDay()]}, ${fmtDay(t)}</small></div>
+      <div class="td-streak ${studied ? "lit" : ""}" title="Ngày liên tiếp"><span class="flame">🔥</span><b>${n}</b><small>ngày<br>liên tiếp</small></div></div>
+    <ol class="td-list">${tasks.map((x, i) => `<li class="${x.done ? "done" : ""}${x.off ? " off" : ""}">
+      <span class="td-dot">${x.done ? I.check : i + 1}</span>
+      <div class="td-txt"><b>${esc(x.title)}</b><small>${x.sub}</small></div>${x.btn}</li>`).join("")}</ol>
+    <p class="td-rest">${doneAll ? "Bạn đã hoàn thành mục tiêu hôm nay. Hẹn gặp lại ngày mai!" : rest}</p>
+  </section>`;
+}
 function renderWeekbar(){
   if (pickWeek == null) pickWeek = lessonById(P.cur).week;
   const wk = WEEKS.find(w => w.n===pickWeek) || WEEKS[0];
@@ -322,6 +367,7 @@ function renderLesson(){
   markSeen(L, sel);
   const nx = nextLesson(L);
   panel.innerHTML = `
+    ${renderToday()}
     ${renderWeekbar()}
     <div class="lgrid">
       <section class="card cloud-card" aria-label="Từ vựng của bài">
@@ -344,6 +390,23 @@ function renderLesson(){
   renderDetail();
   renderQuick();
   layoutCloud(L);
+}
+// Đánh dấu "đã biết": từ được xếp thẳng lên mức nhớ 3 (hỏi lại sau 7 ngày) và được bỏ qua ở bài kiểm tra
+function toggleKnown(word, on){
+  const w = WORDS[word]; if (!w) return;
+  const t = today();
+  if (on){
+    P.known[word] = t;
+    if (!P.srs[word]) P.srs[word] = [3, t + INTERVAL[3], t];
+    const L = lessonById(w.lesson), seen = new Set(P.seen[L.id] || []);
+    const nxt = L.words.find(x => !seen.has(x.w) && !P.known[x.w] && x.w !== word);
+    if (nxt) sel = nxt.w;
+  } else {
+    delete P.known[word];
+    const L = lessonById(w.lesson);
+    if (!P.done[L.id]) delete P.srs[word];
+  }
+  save(); renderStats(); renderLesson();
 }
 function nextLesson(L){ const i = LESSONS.indexOf(L); return LESSONS[i+1]; }
 function markSeen(L, w){
@@ -370,7 +433,11 @@ function renderDetail(){
     <div class="exs">${w.exs.map(e => `
       <div class="exr"><span class="lvt lv${e.lv}" title="${LEVELS[e.lv]}">${["A1","A2","B1"][e.lv]}</span>
         <div><p class="en">${exBold(e.en)}</p><p class="vi">${esc(e.vi)}</p></div>${speakBtn(exPlain(e.en),"sm")}</div>`).join("")}</div>
-    ${box ? `<div class="next-rv">${I.clock}Lần ôn tiếp theo: ${box[1]<=today()?"hôm nay":fmtDay(box[1])}</div>` : ""}`;
+    <div class="wfoot">
+      ${P.known[w.w] ? `<span class="known-tag">${I.check}Bạn đã biết từ này</span><button class="link" data-act="unknow">Bỏ đánh dấu</button>`
+        : !box ? `<button class="btn know-btn" data-act="know" title="Bỏ qua từ này trong bài kiểm tra; từ sẽ được hỏi lại sau 7 ngày">${I.check}Tôi biết từ này rồi</button>` : ""}
+      ${box ? `<span class="next-rv">${I.clock}Lần ôn tiếp theo: ${box[1]<=today()?"hôm nay":fmtDay(box[1])}</span>` : ""}
+    </div>`;
   renderFam(w);
 }
 function renderFam(w){
@@ -460,7 +527,7 @@ function layoutCloud(L){
     const order = [...heads.filter(h => h.word===sel), ...heads.filter(h => h.word!==sel), ...fams];
     for (const it of order){
       const el = document.createElement("button");
-      el.className = "cw " + it.cls + (it.head && seen.has(it.word) ? " seen" : "") + (it.head && it.word===sel ? " sel" : "");
+      el.className = "cw " + it.cls + (it.head && seen.has(it.word) ? " seen" : "") + (it.head && P.known[it.word] ? " known" : "") + (it.head && it.word===sel ? " sel" : "");
       el.style.fontSize = it.size + "px"; el.textContent = it.text;
       el.dataset.word = it.word; if (it.fam) el.dataset.fam = it.fam;
       el.style.visibility = "hidden"; box.appendChild(el);
@@ -493,8 +560,13 @@ function optionsFor(w, field, n=4){
 }
 const FAM_POS = ["n.","v.","adj.","adv.","số nhiều"];
 const famCandidates = w => w.fam.filter(f => FAM_POS.includes(f.pos) && !/\s/.test(f.form));
-function exerciseFor(w, mode){
-  if (mode==="lesson") return {kind:"mc", w};
+// Bài kiểm tra cuối bài: trộn chọn nghĩa, nghe chọn từ và điền từ vào câu dễ (A1/A2)
+const LESSON_MIX = ["mc","listen","gap","mc","listen","gap","mc","gap","listen","mc"];
+function exerciseFor(w, mode, i=0){
+  if (mode==="lesson"){
+    const kind = LESSON_MIX[i % LESSON_MIX.length];
+    return kind==="gap" ? {kind, w, ex: w.exs[pick([0,1])] || w.exs[0]} : {kind, w};
+  }
   const box = (P.srs[w.w]||[1])[0];
   let kinds = box<=1 ? ["mc","listen"] : box===2 ? ["mc","listen","type","gap","forms"] : ["type","gap","family","forms"];
   if (!famCandidates(w).length) kinds = kinds.filter(k => k!=="family");
@@ -507,7 +579,7 @@ function exerciseFor(w, mode){
   return ex;
 }
 function startQuiz(words, mode, title){
-  const items = words.map(w => exerciseFor(WORDS[w] || w, mode));
+  const items = shuffle(words).map((w, i) => exerciseFor(WORDS[w] || w, mode, i));
   view = {type:"quiz", mode, title, items:shuffle(items), i:0, right:0, wrong:[], answered:false, hints:0, retry:new Set()};
   renderQuiz();
 }
@@ -564,11 +636,11 @@ function finishAnswer(ok){
   const first = !v.retry.has(v.i);
   if (ok) v.right += first ? 1 : 0;
   if (v.mode==="recall" && first){ grade(w.w, ok && v.hints===0); touchStreak(); save(); renderStats(); }
-  if (!ok && first){ v.wrong.push(w.w); if (v.mode==="recall"){ v.items.push({...it, opts:null}); v.retry.add(v.items.length-1); } }
+  if (!ok && first){ v.wrong.push(w.w); v.items.push({...it, opts:null}); v.retry.add(v.items.length-1); }
   const fb = $("#fb");
   fb.className = "feedback " + (ok ? "ok" : "no");
   fb.innerHTML = (ok ? "Chính xác!" : `Đáp án: ${esc(expected(it))}`) +
-    `<small><b>${esc(w.w)}</b> ${esc(w.ipa)} · ${esc(w.vi)}${!ok && v.mode==="recall" && first ? " · từ này sẽ được hỏi lại cuối lượt" : ""}</small>`;
+    `<small><b>${esc(w.w)}</b> ${esc(w.ipa)} · ${esc(w.vi)}${!ok && first ? " · từ này sẽ được hỏi lại cuối lượt" : ""}</small>`;
   $("#acts").innerHTML = `<button class="btn primary" data-act="next">${v.i+1>=v.items.length ? "Xem kết quả" : "Tiếp theo →"}</button>`;
   $("#acts button").focus();
   say(expected(it));
@@ -588,31 +660,95 @@ function answerText(){
   inp.classList.add(ok ? "ok" : "no"); inp.readOnly = true;
   finishAnswer(ok);
 }
+function myRank(){
+  if (!BOARD || !MY_ID) return null;
+  const n = learnedWords().length, others = BOARD.filter(r => r.id !== MY_ID);
+  return {pos: others.filter(r => (r.learned||0) > n).length + 1, total: others.length + 1};
+}
+function completeLesson(L){
+  const t = today();
+  const before = {learned: learnedWords().length, streak: streakNow(), rank: myRank(), wasDone: !!P.done[L.id]};
+  STREAK_SAVED = false;
+  L.words.forEach(w => { if (!P.srs[w.w]) P.srs[w.w] = [1, t+1, t]; });
+  if (!P.done[L.id]) P.done[L.id] = t;
+  touchStreak(); save(); renderStats();
+  return before;
+}
+function streakPill(){
+  const saved = STREAK_SAVED; STREAK_SAVED = false;
+  return `<div class="streak-pill">🔥 ${streakNow()} ngày liên tiếp${saved ? " · 🛡️ ngày nghỉ phép đã giữ chuỗi cho bạn" : ""}</div>`;
+}
+const confetti = () => `<div class="confetti" aria-hidden="true">${Array.from({length:28}, (_, i) =>
+  `<i style="left:${(i*37)%100}%;animation-delay:${(i%7)*0.12}s;animation-duration:${1.6 + (i%5)*0.25}s"></i>`).join("")}</div>`;
+const WORD_MILESTONES = [50,100,200,300,400,500,750,1000,1500,2000], STREAK_MILESTONES = [3,7,14,30,60,100,200,365];
+function renderLessonDone(L, before, opts){
+  const right = opts.right, n = opts.n, known = opts.known || 0, wrong = opts.wrong || [];
+  const after = {learned: learnedWords().length, streak: streakNow(), rank: myRank()};
+  const pct = n ? right / n : 1;
+  const head = before.wasDone ? "Đã ôn lại bài này"
+    : !n ? "Bạn đã biết hết các từ của bài này!"
+    : pct === 1 ? "Xuất sắc! Đúng hết ngay lần đầu."
+    : pct >= .7 ? "Làm tốt lắm! Bạn đã nắm được phần lớn bài."
+    : "Hoàn thành rồi! Các từ sai sẽ được ôn lại từ ngày mai.";
+  const dWords = after.learned - before.learned, dStreak = after.streak - before.streak;
+  const rankUp = before.rank && after.rank && after.rank.pos < before.rank.pos;
+  const notes = [];
+  const wm = WORD_MILESTONES.find(m => before.learned < m && after.learned >= m);
+  if (wm) notes.push(`🏅 Cột mốc mới: bạn đã học <b>${wm} từ</b>!`);
+  const sm = STREAK_MILESTONES.find(m => before.streak < m && after.streak >= m);
+  if (sm) notes.push(`🔥 Chuỗi <b>${sm} ngày</b> liên tiếp. Giữ vững phong độ nhé!`);
+  if (STREAK_SAVED) notes.push("🛡️ Hôm qua bạn nghỉ, <b>ngày nghỉ phép</b> đã giữ chuỗi cho bạn. Ngày nghỉ phép có lại sau 7 ngày.");
+  if (known) notes.push(`✓ ${known} từ bạn đã biết được bỏ qua, sẽ được hỏi lại sau 7 ngày để chắc bạn còn nhớ.`);
+  const nx = nextLesson(L);
+  panel.className = "panel";
+  panel.innerHTML = `<div class="done-wrap">
+    ${before.wasDone ? "" : confetti()}
+    <img class="done-owl" src="img/owl.webp" width="216" height="174" alt="">
+    <div class="label">${before.wasDone ? "Kiểm tra lại" : "Hoàn thành"} · Tuần ${L.week}</div>
+    <h2 class="done-title">Bài ${L.day}: ${esc(L.title)}</h2>
+    <p class="done-head">${head}</p>
+    <div class="done-stats">
+      ${n ? `<div class="ds"><b>${right}/${n}</b><span>Đúng ngay lần đầu</span></div>` : ""}
+      <div class="ds fire"><b>🔥 ${after.streak}</b><span>${dStreak > 0 ? `Chuỗi ngày <em>+${dStreak}</em>` : "Ngày liên tiếp"}</span></div>
+      <div class="ds"><b>${after.learned}</b><span>Từ đã học${dWords > 0 ? ` <em>+${dWords}</em>` : ""}</span></div>
+      ${after.rank ? `<div class="ds"><b>#${after.rank.pos}</b><span>${rankUp ? `Tăng <em>${before.rank.pos - after.rank.pos} hạng</em>` : `Trên ${after.rank.total} người học`}</span></div>` : ""}
+    </div>
+    ${notes.length ? `<ul class="done-notes">${notes.map(x => `<li>${x}</li>`).join("")}</ul>` : ""}
+    ${wrong.length ? `<div class="label">Từ cần chú ý</div><div class="chips">${[...new Set(wrong)].map(w => `<span class="chip">${esc(w)} · ${esc(WORDS[w].vi)}</span>`).join("")}</div>` : ""}
+    <p class="muted done-next">${before.wasDone ? "Lịch ôn của các từ vẫn giữ nguyên."
+      : n ? `${n} từ mới đã vào lịch ôn. Lần Recall đầu tiên: <b>ngày mai (${fmtDay(today()+1)})</b>.`
+      : `Các từ đã biết sẽ được hỏi lại vào <b>${fmtDay(today()+INTERVAL[3])}</b>.`}</p>
+    <div class="actions">${nx ? `<button class="btn primary" data-act="goto-next">Sang bài tiếp: ${esc(nx.title)}</button>` : ""}<button class="btn" data-act="home">Về trang học</button></div>
+  </div>`;
+  view = {type:"done", mode:"lesson"};
+  if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block:"start", behavior:"smooth"});
+  const b = panel.querySelector(".btn.primary"); if (b) b.focus({preventScroll:true});
+}
 function renderSummary(){
   const v = view, n = new Set(v.items.map(x=>x.w.w)).size;
-  let extra = "";
   if (v.mode==="lesson"){
-    const L = lessonById(P.cur), t = today();
-    L.words.forEach(w => { if (!P.srs[w.w]) P.srs[w.w] = [1, t+1, t]; });
-    if (!P.done[L.id]) P.done[L.id] = t;
-    touchStreak(); save(); renderStats();
-    const nx = nextLesson(L);
-    extra = `<p>10 từ của bài đã vào lịch ôn. Lần Recall đầu tiên: <b>ngày mai (${fmtDay(t+1)})</b>.</p>
-      <div class="actions">${nx ? `<button class="btn primary" data-act="goto-next">Sang bài tiếp: ${esc(nx.title)}</button>` : ""}<button class="btn" data-act="back">Về bài học</button></div>`;
-  } else {
-    const nextDue = Math.min(...learnedWords().map(w => P.srs[w][1]));
-    extra = `<p>${dueWords().length ? `Còn ${dueWords().length} từ đến hạn ôn hôm nay.` : `Bạn đã ôn xong hôm nay. Lượt ôn tiếp theo: <b>${nextDue<=today()+1?"ngày mai":fmtDay(nextDue)}</b>.`}</p>
-      <div class="actions"><button class="btn primary" data-act="back">Về Recall</button></div>`;
+    const L = lessonById(P.cur), before = completeLesson(L);
+    return renderLessonDone(L, before, {right: v.right, n, wrong: v.wrong, known: v.known});
   }
+  const nextDue = Math.min(...learnedWords().map(w => P.srs[w][1]));
   const pct = n ? v.right/n : 0;
   panel.innerHTML = `<div class="summary">
     <div class="label">${esc(v.title)}</div>
     <div class="score">${v.right}/${n}</div>
     <p style="margin:0">${pct===1 ? "Tuyệt vời! Bạn nhớ hết." : pct>=.7 ? "Tốt lắm! Vài từ cần ôn thêm." : "Không sao. Ôn đi ôn lại chính là cách để nhớ lâu."}</p>
+    ${streakPill()}
     ${v.wrong.length ? `<div class="label">Từ cần chú ý</div><div class="chips">${[...new Set(v.wrong)].map(w => `<span class="chip">${esc(w)} · ${esc(WORDS[w].vi)}</span>`).join("")}</div>` : ""}
-    ${extra}</div>`;
-  if (v.mode==="lesson"){ view = {type:"done", mode:"lesson"}; }
-  else view = {type:"done", mode:"recall"};
+    <p>${dueWords().length ? `Còn ${dueWords().length} từ đến hạn ôn hôm nay.` : `Bạn đã ôn xong hôm nay. Lượt ôn tiếp theo: <b>${nextDue<=today()+1?"ngày mai":fmtDay(nextDue)}</b>.`}</p>
+    <div class="actions"><button class="btn primary" data-act="home">Xong</button></div></div>`;
+  view = {type:"done", mode:"recall"};
+}
+// Bắt đầu kiểm tra cuối bài: bỏ qua các từ người học đã đánh dấu là đã biết
+function startLessonCheck(){
+  const L = lessonById(P.cur), known = L.words.filter(w => P.known[w.w]).length;
+  const words = L.words.filter(w => !P.known[w.w]).map(w => w.w);
+  if (!words.length){ const before = completeLesson(L); return renderLessonDone(L, before, {right:0, n:0, known}); }
+  startQuiz(words, "lesson", "Kiểm tra nhanh · " + L.title);
+  view.known = known;
 }
 
 /* ---------- recall tab ---------- */
@@ -713,10 +849,11 @@ function renderCardsSummary(){
   panel.innerHTML = `<div class="summary">
     <div class="label">${esc(v.title)}</div>
     <div class="score">${n} thẻ</div>
+    ${streakPill()}
     <div class="tally"><span class="t-hard">😓 Khó: ${v.tally.hard}</span><span class="t-ok">🤔 Tạm ổn: ${v.tally.ok}</span><span class="t-easy">🤩 Dễ: ${v.tally.easy}</span></div>
     <p style="margin:0">${v.tally.hard ? "Các từ khó sẽ quay lại vào ngày mai." : "Tuyệt vời! Bạn nắm khá chắc các từ này."}
       ${dueWords().length ? ` Còn ${dueWords().length} từ đến hạn hôm nay.` : ` Lượt ôn tiếp theo: <b>${nextDue<=today()+1?"ngày mai":fmtDay(nextDue)}</b>.`}</p>
-    <div class="actions"><button class="btn primary" data-act="back">Về Recall</button></div></div>`;
+    <div class="actions"><button class="btn primary" data-act="home">Xong</button></div></div>`;
   view = {type:"done", mode:"recall"};
 }
 
@@ -768,7 +905,7 @@ function renderPlan(){
 
 
 /* ---------- learner + leaderboard ---------- */
-const effStreak = st => st && st.last >= today()-1 ? (st.n||0) : 0;
+const effStreak = st => st && st.last >= today()-2 ? (st.n||0) : 0;
 function boardStats(){
   const learned = learnedWords();
   return {learned: learned.length, strong: learned.filter(w => P.srs[w][0] >= STRONG).length,
@@ -957,6 +1094,8 @@ function renderHelp(){
   panel.className = "panel bare";
   const faq = [
     ["Mã giới thiệu là gì? Tôi xem mã của mình ở đâu?", "Mỗi tài khoản có một mã riêng gồm <b>tên gọi viết không dấu</b> và 8 ký tự ngẫu nhiên. Ví dụ bạn tên Chí Nhân thì mã có dạng <b>NHAN-AB12CD34</b>. Mã giữ nguyên kể cả khi bạn đổi tên hiển thị. Bấm vào <b>avatar ở góc phải</b> để xem mã, bấm <b>Sao chép</b> để gửi mã, hoặc <b>Sao chép link mời</b> để gửi link đăng ký có điền sẵn mã. Bạn bè nhập mã vào ô <b>Mã người giới thiệu</b> khi đăng ký (ô này không bắt buộc). Số người bạn đã giới thiệu cũng hiện ngay dưới mã."],
+    ["Nút “Tôi biết từ này rồi” dùng để làm gì?", "Nếu đã biết chắc một từ, bấm nút này trên thẻ từ. Từ đó được <b>bỏ qua trong bài kiểm tra</b> và tính là đã học, nhưng vẫn được hỏi lại sau <b>7 ngày</b> để chắc bạn còn nhớ. Bấm nhầm thì chọn <b>Bỏ đánh dấu</b>."],
+    ["Lỡ bận một ngày thì chuỗi ngày học có mất không?", "Không. Mỗi 7 ngày bạn có <b>1 ngày nghỉ phép</b>: bỏ học đúng 1 ngày, hôm sau học tiếp thì chuỗi vẫn được giữ. Nếu đã dùng ngày nghỉ phép trong 7 ngày qua, hoặc nghỉ từ 2 ngày trở lên, chuỗi sẽ bắt đầu lại từ 1. Xem số ngày nghỉ phép còn lại ở thẻ <b>Nhiệm vụ hôm nay</b>."],
     ["Tôi đã xem hết từ nhưng “Từ đã học” vẫn là 0?", "Từ chỉ được tính là đã học khi bạn làm xong phần <b>Kiểm tra nhanh &amp; hoàn thành</b> ở cuối bài. Xem từ thôi thì chưa được tính."],
     ["Vì sao Recall báo 0 từ cần ôn?", "Lượt ôn đầu tiên của một bài là <b>ngày hôm sau</b>. Nếu muốn ôn ngay trong ngày, dùng thẻ <b>Recall 7 ngày qua</b>: thẻ này có cả các từ vừa học hôm nay."],
     ["Chọn Khó, Tạm ổn hay Dễ thì khác nhau thế nào?", "<b>Khó:</b> thẻ quay lại cuối lượt và được ôn lại ngày mai. <b>Tạm ổn:</b> giữ mức nhớ, ôn lại sau 1 ngày. <b>Dễ:</b> lên một mức nhớ, lịch ôn giãn dần ra 3, 7, 14, 30, 60 ngày. Hãy chọn thật lòng để lịch ôn đúng với trí nhớ của bạn."],
@@ -1093,11 +1232,14 @@ document.addEventListener("click", e => {
   else if (act==="week-next"){ pickWeek = pickWeek % WEEKS.length + 1; renderLesson(); }
   else if (act==="fam-toggle"){ famOpen = !famOpen; renderFam(WORDS[sel]); }
   else if (act==="q-next"){ qi++; Q = null; renderQuick(); }
-  else if (act==="lesson-check"){ const L = lessonById(P.cur); startQuiz(L.words.map(w=>w.w), "lesson", "Kiểm tra nhanh · " + L.title); }
+  else if (act==="lesson-check"){ startLessonCheck(); }
   else if (act==="check") answerText();
   else if (act==="hint"){ const it = view.items[view.i]; if (view.hints < expected(it).length-1){ view.hints = Math.max(1,view.hints)+1; updateMask(); $("#ans")?.focus(); } }
   else if (act==="next"){ view.i++; renderQuiz(); }
   else if (act==="quit" || act==="back"){ view = null; rerender(); }
+  else if (act==="home"){ setTab("lesson"); window.scrollTo({top:0, behavior:"smooth"}); }
+  else if (act==="know" || act==="unknow"){ toggleKnown(sel, act==="know"); }
+  else if (act==="go-lesson"){ const id = a.dataset.id; if (id && id!==P.cur){ P.cur = id; pickWeek = lessonById(id).week; sel = null; save(); } view = null; tab = "lesson"; renderLesson(); setTimeout(() => { const g = $(".lgrid"); if (g) g.scrollIntoView({behavior:"smooth", block:"start"}); }, 50); }
   else if (act==="goto-next"){ const nx = nextLesson(lessonById(P.cur)); if (nx){ P.cur = nx.id; pickWeek = nx.week; sel = null; save(); } view = null; setTab("lesson"); }
   else if (act==="recall-due") startRecall(dueWords(), "Ôn đến hạn hôm nay");
   else if (act==="recall-week") startRecall(learnedWords().filter(w => P.srs[w][2] >= today()-6), "Recall 7 ngày qua");
