@@ -844,3 +844,33 @@ a.mm-item{display:block;text-decoration:none}
 .rm-msg.ok{color:var(--accent)!important}
 .rm-msg.err{color:var(--bad)!important}
 .hp-f > .btn{align-self:flex-start;margin-top:10px}
+
+/* ---------- Bài tập nhanh: 10 ô câu hỏi, xem lại câu đã làm ---------- */
+.qtrack{display:flex;flex-wrap:wrap;gap:6px}
+.qdot{width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--muted);font-family:var(--display);font-weight:900;font-size:13.5px;display:grid;place-items:center;padding:0;cursor:pointer;transition:transform .12s}
+.qdot:hover{transform:translateY(-1px);border-color:#B9C9BF}
+.qdot.ok{background:var(--accent-soft);border-color:#B9E2C8;color:var(--accent-2)}
+.qdot.no{background:var(--bad-soft);border-color:#F2C4C0;color:var(--bad)}
+.qdot.cur{outline:2.5px solid #FFC21A;outline-offset:1px}
+.qq .qn{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#FFC933;color:#1B2B3A;font-family:var(--display);font-weight:900;font-size:14px}
+.qfb .speak{margin-left:auto}
+.qsum{background:#FFFBEA;border:1px solid #F4E3A6;border-radius:12px;padding:8px 12px;font-size:14px}
+.qnav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.qnav .muted{font-size:13px}
+.qnav .btn:disabled{opacity:.4}
+
+/* ---------- Thanh chọn tuần: lùi, tiến, nhảy tới tuần bất kỳ ---------- */
+.wkbtn{gap:6px;padding:8px 6px}
+.wkinfo{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.wkinfo>span{min-width:0}
+.wkarrow{flex:none;width:30px;height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;font-size:24px;font-weight:700;line-height:1;cursor:pointer;padding:0}
+.wkarrow:hover:not(:disabled){background:rgba(255,255,255,.28)}
+.wkarrow:disabled{opacity:.3;cursor:default}
+.wkdots{gap:3px}
+.wkdots button{width:14px;height:14px;border:0;padding:4px;margin:-3px -1px;background:none;cursor:pointer;display:grid;place-items:center}
+.wkdots button::before{content:"";width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}
+.wkdots button.full::before{background:rgba(255,255,255,.75)}
+.wkdots button.on::before{background:#FFD54A;transform:scale(1.25)}
+.wkdots button:hover::before{background:#fff}
+.weekbar{grid-template-columns:260px minmax(0,1fr)}
+@media (max-width:860px){.weekbar{grid-template-columns:1fr}}

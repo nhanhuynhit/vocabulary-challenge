@@ -319,7 +319,9 @@ const SPARKLES = `<svg class="deco" viewBox="0 0 120 90" aria-hidden="true">
 
 /* ---------- lesson tab ---------- */
 let sel = null, selFam = null, pickWeek = null, famOpen = false;
-let qi = 0, Q = null; const qHist = [];
+// Bài tập nhanh: lưu câu trả lời theo từng bài (trong phiên học), để xem lại câu đã làm
+const QS = {};
+const quickState = L => QS[L.id] || (QS[L.id] = {i: 0, items: []});
 const WEEKDAY_FULL = ["Chủ nhật","Thứ hai","Thứ ba","Thứ tư","Thứ năm","Thứ sáu","Thứ bảy"];
 function renderToday(){
   const t = today(), now = new Date(), due = dueWords().length, hasWords = learnedWords().length > 0;
@@ -357,9 +359,13 @@ function renderWeekbar(){
   const wk = WEEKS.find(w => w.n===pickWeek) || WEEKS[0];
   const ls = LESSONS.filter(l => l.week===wk.n), d = ls.filter(l => P.done[l.id]).length;
   return `<div class="weekbar card">
-    <button class="wkbtn" data-act="week-next" title="Chuyển sang tuần tiếp theo">${I.cal}
-      <span><b>Tuần ${wk.n}</b><small>${esc(wk.title)} · ${d}/${ls.length} bài</small>
-      <span class="wkdots">${WEEKS.map(w => `<i class="${w.n===wk.n?"on":""}"></i>`).join("")}</span></span>${I.chev}</button>
+    <div class="wkbtn">
+      <button class="wkarrow" data-act="week-prev" aria-label="Tuần trước" ${wk.n <= 1 ? "disabled" : ""}>‹</button>
+      <span class="wkinfo">${I.cal}<span><b>Tuần ${wk.n}</b><small>${esc(wk.title)} · ${d}/${ls.length} bài</small>
+        <span class="wkdots" role="group" aria-label="Chọn tuần">${WEEKS.map(w => { const all = LESSONS.filter(l => l.week===w.n), dn = all.filter(l => P.done[l.id]).length;
+          return `<button class="${w.n===wk.n ? "on" : ""} ${dn === all.length ? "full" : ""}" data-wkgo="${w.n}" aria-label="Tuần ${w.n}: ${esc(w.title)}" title="Tuần ${w.n}: ${esc(w.title)}"></button>`; }).join("")}</span></span></span>
+      <button class="wkarrow" data-act="week-next" aria-label="Tuần sau" ${wk.n >= WEEKS.length ? "disabled" : ""}>›</button>
+    </div>
     <div class="days5">${ls.map(l => {
       const n = (P.seen[l.id]||[]).length;
       return `<button class="dayc ${P.done[l.id]?"done":""} ${P.cur===l.id?"current":""}" data-lesson="${l.id}">
@@ -372,7 +378,7 @@ function renderLesson(){
   dlgStop();
   panel.className = "panel bare";
   const L = lessonById(P.cur);
-  if (!sel || WORDS[sel]?.lesson !== L.id){ sel = L.words[0].w; selFam = null; qi = 0; Q = null; famOpen = false; }
+  if (!sel || WORDS[sel]?.lesson !== L.id){ sel = L.words[0].w; selFam = null; famOpen = false; }
   markSeen(L, sel);
   const nx = nextLesson(L);
   panel.innerHTML = `
@@ -591,27 +597,40 @@ function quickOpts(w, ans, L){
   for (const x of shuffle(L.words)) { if (c.length >= 3) break; const m = marked((x.exs[1]||x.exs[0]).en).toLowerCase(); if (m !== a && !c.includes(m)) c.push(m); }
   return shuffle([a, ...c]);
 }
+function quickItem(L, i){
+  const st = quickState(L), w = L.words[i];
+  if (!st.items[i]){ const e = w.exs[1] || w.exs[0], ans = marked(e.en); st.items[i] = {w, e, ans, opts: quickOpts(w, ans, L), picked: null}; }
+  return st.items[i];
+}
+const quickOk = q => q && q.picked != null && q.opts[q.picked] === q.ans.toLowerCase();
 function renderQuick(){
-  const L = lessonById(P.cur), w = L.words[qi % L.words.length], e = w.exs[1] || w.exs[0];
-  if (!Q || Q.key !== L.id + qi){ const ans = marked(e.en); Q = {key:L.id+qi, w, e, ans, opts:quickOpts(w, ans, L), picked:null}; }
-  const done = Q.picked != null, ok = done && Q.opts[Q.picked] === Q.ans.toLowerCase();
-  const sent = esc(e.en).replace(/\*(.+?)\*/, done ? `<b class="fill ${ok?"ok":"no"}">${esc(Q.ans)}</b>` : '<span class="blank"></span>');
-  const hist = qHist.slice(-3); while (hist.length < 3) hist.push(null);
+  const L = lessonById(P.cur), st = quickState(L), n = L.words.length;
+  st.i = Math.min(Math.max(0, st.i), n - 1);
+  const Q = quickItem(L, st.i), done = Q.picked != null, ok = quickOk(Q);
+  const answered = st.items.filter(x => x && x.picked != null).length, right = st.items.filter(quickOk).length;
+  const sent = esc(Q.e.en).replace(/\*(.+?)\*/, done ? `<b class="fill ${ok?"ok":"no"}">${esc(Q.ans)}</b>` : '<span class="blank"></span>');
+  const track = Array.from({length: n}, (_, i) => { const q = st.items[i], d = q && q.picked != null;
+    return `<button class="qdot ${d ? (quickOk(q) ? "ok" : "no") : ""} ${i === st.i ? "cur" : ""}" data-qgo="${i}" aria-label="Câu ${i+1}${d ? (quickOk(q) ? ": đúng" : ": sai") : ""}" ${i === st.i ? 'aria-current="true"' : ""}>${d ? (quickOk(q) ? "✓" : "✗") : i+1}</button>`; }).join("");
+  const allDone = answered === n;
   $("#quick").innerHTML = `
     <div class="card-head"><h3>${I.head}Bài tập nhanh: Điền từ còn thiếu</h3><button class="link" data-act="lesson-check">Làm bài kiểm tra →</button></div>
-    <div class="qbody">
-      <div class="qhist" aria-label="Kết quả 3 câu gần nhất">${hist.map(h => `<span class="qh ${h===true?"ok":h===false?"no":""}">${h===true?"✓":h===false?"✗":""}</span>`).join("")}</div>
-      <div class="qmain">
-        <div class="qq"><span class="qn">${I.play}</span><span>${qi % L.words.length + 1}. ${sent}</span></div>
-        <div class="qopts">${Q.opts.map((o,i) => `<button class="qopt ${done && o===Q.ans.toLowerCase() ? "right" : done && i===Q.picked ? "wrong" : ""}" data-q="${i}" ${done?"disabled":""}>${"ABCD"[i]}. ${esc(o)}</button>`).join("")}</div>
-        ${done ? `<div class="qfb"><span class="${ok?"ok":"no"}">${ok ? "Chính xác!" : `Đáp án: ${esc(Q.ans)}`}</span><span class="muted">${esc(e.vi)}</span><button class="link" data-act="q-next">Câu tiếp →</button></div>` : ""}
+    <div class="qtrack" role="group" aria-label="Các câu bài tập (bấm để xem lại)">${track}</div>
+    <div class="qmain">
+      <div class="qq"><span class="qn">${st.i + 1}</span><span>${sent}</span></div>
+      <div class="qopts">${Q.opts.map((o,i) => `<button class="qopt ${done && o===Q.ans.toLowerCase() ? "right" : done && i===Q.picked ? "wrong" : ""}" data-q="${i}" ${done?"disabled":""}>${"ABCD"[i]}. ${esc(o)}</button>`).join("")}</div>
+      ${done ? `<div class="qfb"><span class="${ok?"ok":"no"}">${ok ? "Chính xác!" : `Bạn chọn “${esc(Q.opts[Q.picked])}”. Đáp án: ${esc(Q.ans)}`}</span><span class="muted">${esc(Q.e.vi)}</span>${speakBtn(exPlain(Q.e.en),"sm")}</div>` : ""}
+      ${allDone ? `<div class="qsum">🎉 Xong ${n} câu: đúng <b>${right}/${n}</b>. ${right === n ? "Tuyệt vời!" : "Bấm vào ô đỏ để xem lại câu sai."} <button class="link" data-act="q-reset">Làm lại</button></div>` : ""}
+      <div class="qnav">
+        <button class="btn sm white" data-act="q-prev" ${st.i === 0 ? "disabled" : ""}>‹ Câu trước</button>
+        <span class="muted">${answered ? `Đúng ${right}/${answered} câu đã làm` : `Câu ${st.i + 1}/${n}`}</span>
+        <button class="btn sm ${done && !allDone ? "primary" : "white"}" data-act="q-next" ${st.i === n - 1 ? "disabled" : ""}>Câu tiếp ›</button>
       </div>
     </div>`;
 }
 function answerQuick(i){
-  if (!Q || Q.picked != null) return;
+  const L = lessonById(P.cur), st = quickState(L), Q = quickItem(L, st.i);
+  if (Q.picked != null) return;
   Q.picked = i;
-  qHist.push(Q.opts[i] === Q.ans.toLowerCase());
   say(exPlain(Q.e.en));
   renderQuick();
 }
@@ -1446,7 +1465,7 @@ function renderHelp(){
         <li>Xong việc nào, việc đó được tích xanh. Xong cả hai, thẻ báo <b>Xong nhiệm vụ hôm nay! 🎉</b></li>
         <li>Ngọn lửa ở góc thẻ là <b>chuỗi ngày</b>: sáng lên khi hôm nay bạn đã học.</li></ul></section>
       <section class="card hp-f"><h3>${I.chat}Bài học</h3><ul>
-        <li>Chọn tuần bằng nút xanh bên trái, chọn bài ở các thẻ <b>Bài 1–5</b>.</li>
+        <li>Đổi tuần bằng nút <b>‹ ›</b> trên thẻ tuần màu xanh, hoặc bấm các chấm để nhảy tới tuần bất kỳ. Chọn bài ở các thẻ <b>Bài 1–5</b>.</li>
         <li>Bấm từ trong đám mây để xem nghĩa, phiên âm, dạng động từ, gia đình từ, từ liên quan và 3 câu ví dụ <b>A1 → A2 → B1</b>.</li>
         <li>Đã biết chắc một từ? Bấm <b>Tôi biết từ này rồi</b>: từ được bỏ qua khi kiểm tra và hỏi lại sau 7 ngày.</li></ul></section>
       <section class="card hp-f"><h3>${ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>')}Hội thoại &amp; luyện nói</h3><ul>
@@ -1454,7 +1473,7 @@ function renderHelp(){
         <li>Bấm từ được tô vàng để mở lại thẻ từ. Bấm <b>Ẩn bản dịch</b> để tự thử thách.</li>
         <li>Bấm micro 🎤 rồi đọc to: từ <b>85%</b> trở lên là chuẩn. Chạy tốt nhất trên <b>Chrome, Edge</b>; lần đầu trình duyệt sẽ hỏi quyền dùng micro.</li></ul></section>
       <section class="card hp-f"><h3>${I.bolt}Bài tập &amp; kiểm tra</h3><ul>
-        <li><b>Bài tập nhanh:</b> điền từ còn thiếu, để luyện tập, không ảnh hưởng lịch ôn.</li>
+        <li><b>Bài tập nhanh:</b> 10 câu điền từ còn thiếu, để luyện tập, không ảnh hưởng lịch ôn. Bấm các ô số để <b>xem lại</b> câu đã làm (ô xanh đúng, ô đỏ sai), dùng <b>‹ Câu trước / Câu tiếp ›</b> để di chuyển.</li>
         <li><b>Kiểm tra cuối bài:</b> trộn chọn nghĩa, nghe chọn từ và điền từ vào câu. Câu sai được hỏi lại cuối lượt.</li>
         <li>Xong bài, màn ăn mừng cho biết điểm, chuỗi ngày, số từ, thứ hạng và huy hiệu mới.</li></ul></section>
       <section class="card hp-f"><h3>${ic('<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>')}Recall · thẻ lật</h3>
@@ -1527,6 +1546,8 @@ document.addEventListener("click", e => {
   if (ls){ P.cur = ls.dataset.lesson; pickWeek = lessonById(P.cur).week; sel = null; save(); view = null; renderLesson(); return; }
   const op = e.target.closest("[data-opt]"); if (op){ answerOpt(+op.dataset.opt); return; }
   const qb = e.target.closest("[data-q]"); if (qb){ answerQuick(+qb.dataset.q); return; }
+  const qg = e.target.closest("[data-qgo]"); if (qg){ quickState(lessonById(P.cur)).i = +qg.dataset.qgo; renderQuick(); return; }
+  const wg = e.target.closest("[data-wkgo]"); if (wg){ pickWeek = +wg.dataset.wkgo; renderLesson(); return; }
   const rb = e.target.closest("[data-r]"); if (rb){ rateCard(rb.dataset.r); return; }
   const a = e.target.closest("[data-act]"); if (!a) return;
   const act = a.dataset.act;
@@ -1563,9 +1584,12 @@ document.addEventListener("click", e => {
   else if (act==="rank-by"){ rankBy = a.dataset.k; renderRank(); }
   else if (act==="rank-scope"){ rankScope = a.dataset.s; rankBy = rankScope === "week" ? "wl" : "learned"; renderRank(); }
   else if (act==="flip"){ if (view && view.type==="cards"){ view.flipped = !view.flipped; const f = $(".flip"); f.classList.toggle("on", view.flipped); f.setAttribute("aria-pressed", view.flipped); if (view.flipped) say(view.items[view.i].w); } }
-  else if (act==="week-next"){ pickWeek = pickWeek % WEEKS.length + 1; renderLesson(); }
+  else if (act==="week-next"){ pickWeek = Math.min(WEEKS.length, pickWeek + 1); renderLesson(); }
+  else if (act==="week-prev"){ pickWeek = Math.max(1, pickWeek - 1); renderLesson(); }
   else if (act==="fam-toggle"){ famOpen = !famOpen; renderFam(WORDS[sel]); }
-  else if (act==="q-next"){ qi++; Q = null; renderQuick(); }
+  else if (act==="q-next"){ const st = quickState(lessonById(P.cur)); st.i++; renderQuick(); }
+  else if (act==="q-prev"){ const st = quickState(lessonById(P.cur)); st.i--; renderQuick(); }
+  else if (act==="q-reset"){ QS[P.cur] = {i: 0, items: []}; renderQuick(); }
   else if (act==="lesson-check"){ startLessonCheck(); }
   else if (act==="check") answerText();
   else if (act==="hint"){ const it = view.items[view.i]; if (view.hints < expected(it).length-1){ view.hints = Math.max(1,view.hints)+1; updateMask(); $("#ans")?.focus(); } }
