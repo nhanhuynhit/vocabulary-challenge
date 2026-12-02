@@ -843,3 +843,4 @@ a.mm-item{display:block;text-decoration:none}
 .rm-msg{margin:0;font-size:13.5px!important;min-height:1em}
 .rm-msg.ok{color:var(--accent)!important}
 .rm-msg.err{color:var(--bad)!important}
+.hp-f > .btn{align-self:flex-start;margin-top:10px}
