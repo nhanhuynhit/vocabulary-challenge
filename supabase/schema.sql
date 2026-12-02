@@ -456,3 +456,162 @@ begin
   execute 'revoke all on function public.assert_admin() from public, anon, authenticated';
   execute 'revoke all on function public.admin_log_add(text, uuid, jsonb) from public, anon, authenticated';
 end $$;
+
+-- =====================================================================
+-- 6) GIỮ CHÂN NGƯỜI HỌC: bảng xếp hạng tuần, huy hiệu, nhắc học qua email
+-- =====================================================================
+
+-- Bảng xếp hạng tuần: số từ / bài học được từ thứ Hai (week_start = số ngày của thứ Hai đó), và số huy hiệu
+alter table public.board add column if not exists week_start   integer not null default 0;
+alter table public.board add column if not exists week_learned integer not null default 0;
+alter table public.board add column if not exists week_lessons integer not null default 0;
+alter table public.board add column if not exists badges       integer not null default 0;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'board_week_learned_range') then
+    alter table public.board add constraint board_week_learned_range check (week_learned between 0 and 10000);
+    alter table public.board add constraint board_week_lessons_range check (week_lessons between 0 and 1000);
+    alter table public.board add constraint board_badges_range check (badges between 0 and 200);
+  end if;
+end $$;
+
+-- Cài đặt nhắc học của từng người (chỉ chủ tài khoản đọc và sửa được)
+create table if not exists public.reminders (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  email_on   boolean not null default false,
+  hour       integer not null default 20 check (hour between 0 and 23),
+  tz         text not null default 'Asia/Ho_Chi_Minh' check (char_length(tz) <= 64),
+  token      uuid not null default gen_random_uuid(),
+  last_sent  date,
+  updated_at timestamptz not null default now()
+);
+alter table public.reminders enable row level security;
+drop policy if exists "reminders: owner can read" on public.reminders;
+create policy "reminders: owner can read" on public.reminders for select to authenticated using (auth.uid() = user_id);
+drop policy if exists "reminders: owner can insert" on public.reminders;
+create policy "reminders: owner can insert" on public.reminders for insert to authenticated with check (auth.uid() = user_id);
+drop policy if exists "reminders: owner can update" on public.reminders;
+create policy "reminders: owner can update" on public.reminders for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+revoke all on public.reminders from anon, authenticated;
+grant select on public.reminders to authenticated;
+grant insert (user_id, email_on, hour, tz) on public.reminders to authenticated;
+grant update (email_on, hour, tz, updated_at) on public.reminders to authenticated;
+
+-- Múi giờ không hợp lệ thì dùng giờ Việt Nam (tránh làm hỏng lượt gửi của mọi người)
+create or replace function public.reminders_check_tz()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if not exists (select 1 from pg_timezone_names where name = new.tz) then new.tz := 'Asia/Ho_Chi_Minh'; end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists reminders_tz on public.reminders;
+create trigger reminders_tz before insert or update on public.reminders
+  for each row execute function public.reminders_check_tz();
+
+-- Hủy nhận email nhắc học bằng link trong email (không cần đăng nhập)
+create or replace function public.reminder_unsubscribe(tok uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  update public.reminders set email_on = false where token = tok;
+  return found;
+end;
+$$;
+revoke all on function public.reminder_unsubscribe(uuid) from public;
+grant execute on function public.reminder_unsubscribe(uuid) to anon, authenticated;
+
+-- Cấu hình gửi email nhắc học (chỉ chủ trang sửa trong SQL Editor; người dùng không đọc được)
+create table if not exists public.reminder_config (
+  id         integer primary key default 1 check (id = 1),
+  site_url   text not null,
+  from_email text not null,
+  from_name  text not null default 'Vocabulary Challenge'
+);
+alter table public.reminder_config enable row level security;
+revoke all on public.reminder_config from anon, authenticated;
+
+create or replace function public.html_escape(s text)
+returns text language sql immutable as $$
+  select replace(replace(replace(replace(coalesce(s, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+$$;
+
+-- Gửi email nhắc học. Chạy mỗi giờ (xem supabase/HUONG-DAN-NHAC-HOC.md).
+-- Chỉ gửi cho người đã bật nhắc, đúng giờ họ chọn, mỗi ngày tối đa 1 email, và chỉ khi hôm đó họ CHƯA học.
+-- Thử ngay cho một tài khoản: select public.send_daily_reminders((select id from auth.users where email = '...'));
+create or replace function public.send_daily_reminders(test_user uuid default null)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  cfg record; api_key text; r record; sent integer := 0;
+  d_local date; dnum integer; last_day integer; due integer; streak integer;
+  site text; unsub text; subj text; body text; dname text;
+begin
+  select * into cfg from public.reminder_config where id = 1;
+  if not found then raise notice 'Chưa có cấu hình trong reminder_config'; return 0; end if;
+  select ds.decrypted_secret into api_key from vault.decrypted_secrets ds where ds.name = 'resend_api_key' limit 1;
+  if api_key is null then raise notice 'Chưa lưu khóa Resend trong Vault (tên: resend_api_key)'; return 0; end if;
+  site := rtrim(cfg.site_url, '/');
+
+  for r in
+    select m.user_id, m.tz, m.token, u.email, p.display_name, pr.data
+    from public.reminders m
+    join auth.users u on u.id = m.user_id
+    left join public.profiles p on p.id = m.user_id
+    left join public.progress pr on pr.user_id = m.user_id
+    where (test_user is not null and m.user_id = test_user)
+       or (test_user is null and m.email_on
+           and u.email_confirmed_at is not null
+           and (u.banned_until is null or u.banned_until < now())
+           and extract(hour from now() at time zone m.tz) = m.hour
+           and (m.last_sent is null or m.last_sent < (now() at time zone m.tz)::date))
+  loop
+    begin
+      d_local := (now() at time zone r.tz)::date;
+      dnum := d_local - date '1970-01-01';
+      last_day := coalesce((r.data -> 'streak' ->> 'last')::integer, 0);
+      if test_user is null and last_day = dnum then continue; end if;   -- hôm nay đã học: không làm phiền
+      select count(*) into due from jsonb_each(coalesce(r.data -> 'srs', '{}'::jsonb)) e
+        where jsonb_typeof(e.value) = 'array' and (e.value ->> 1)::integer <= dnum;
+      streak := case when last_day > 0 and dnum - last_day <= 2 then coalesce((r.data -> 'streak' ->> 'n')::integer, 0) else 0 end;
+      dname := public.html_escape(coalesce(nullif(r.display_name, ''), 'bạn'));
+      unsub := site || '/login.html?unsub=' || r.token;
+      subj := case when due > 0 then format('Hôm nay có %s từ đang chờ bạn ôn', due)
+                   when streak > 0 then format('Giữ chuỗi %s ngày học của bạn nhé!', streak)
+                   else 'Đến giờ học 10 từ mới rồi!' end;
+      body := format($html$<!doctype html><html lang="vi"><body style="margin:0;background:#EEF7F0;font-family:Arial,Helvetica,sans-serif;color:#1B2B3A">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:500px;background:#fff;border:1px solid #DCE8E0;border-radius:18px">
+<tr><td style="padding:24px 26px 6px"><div style="font-size:20px;font-weight:900;color:#17804F">Vocabulary Challenge</div><div style="width:56px;height:4px;background:#FFC21A;border-radius:2px;margin-top:6px"></div></td></tr>
+<tr><td style="padding:14px 26px 0;font-size:15px;line-height:1.6">
+<p style="margin:0 0 10px">Chào %s,</p>
+<p style="margin:0 0 10px">%s</p>
+%s
+</td></tr>
+<tr><td align="center" style="padding:18px 26px 8px"><a href="%s/index.html" style="display:inline-block;background:#1E8E57;color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:13px 26px;border-radius:12px">%s</a></td></tr>
+<tr><td style="padding:12px 26px 22px;font-size:12px;line-height:1.6;color:#7A8A96">Bạn nhận email này vì đã bật nhắc học hằng ngày. <a href="%s" style="color:#17804F">Tắt email nhắc học</a> hoặc đổi giờ nhắc trong mục Nhắc học trên trang web.</td></tr>
+</table></td></tr></table></body></html>$html$,
+        dname,
+        case when due > 0 then format('Hôm nay có <b>%s từ</b> đang đến hạn ôn, chỉ mất khoảng <b>%s phút</b>. Ôn đúng lúc này là cách để nhớ lâu nhất.', due, greatest(2, round(due * 0.4)::integer))
+             else 'Hôm nay bạn chưa học. Dành khoảng 15 phút cho 10 từ mới nhé, mỗi ngày một chút là đủ.' end,
+        case when streak > 0 then format('<p style="margin:0 0 10px;background:#FFF6E5;border-radius:10px;padding:8px 12px">🔥 Bạn đang có chuỗi <b>%s ngày</b> liên tiếp. Học hôm nay để giữ chuỗi nhé!</p>', streak) else '' end,
+        site,
+        case when due > 0 then 'Ôn ngay' else 'Học ngay' end,
+        unsub);
+      perform net.http_post(
+        url := 'https://api.resend.com/emails',
+        headers := jsonb_build_object('Authorization', 'Bearer ' || api_key, 'Content-Type', 'application/json'),
+        body := jsonb_build_object(
+          'from', format('%s <%s>', cfg.from_name, cfg.from_email),
+          'to', jsonb_build_array(r.email),
+          'subject', subj,
+          'html', body,
+          'headers', jsonb_build_object('List-Unsubscribe', '<' || unsub || '>')));
+      update public.reminders set last_sent = d_local where user_id = r.user_id;
+      sent := sent + 1;
+    exception when others then
+      raise warning 'Không gửi được nhắc học cho %: %', r.user_id, sqlerrm;
+    end;
+  end loop;
+  return sent;
+end;
+$$;
+revoke all on function public.send_daily_reminders(uuid) from public, anon, authenticated;

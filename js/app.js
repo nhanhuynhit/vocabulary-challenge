@@ -37,7 +37,8 @@ function buildIndex(d){
 const lessonById = id => LESSONS.find(l => l.id===id) || LESSONS[0];
 
 /* ---------- progress state ---------- */
-const fresh = () => ({v:1, t:0, cur:"w1d1", done:{}, seen:{}, srs:{}, known:{}, streak:{n:0,last:null,fz:0}});
+const fresh = () => ({v:1, t:0, cur:"w1d1", done:{}, seen:{}, srs:{}, known:{}, streak:{n:0,last:null,fz:0},
+  badges:{}, rv:0, best:0, perfect:0, spoke:0, top3:0});
 let LS_KEY = "vc-progress-guest";
 function loadLocal(){ try{ const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 let P = fresh();
@@ -56,6 +57,9 @@ function mergeProgress(a, b){
     if (!y || x[1] > y[1] || (x[1]===y[1] && x[0] > y[0])) m.srs[w] = x;
   }
   m.known = Object.assign({}, b.known, a.known);
+  m.badges = Object.assign({}, b.badges, a.badges);
+  for (const id in (b.badges||{})) if (a.badges && a.badges[id] != null) m.badges[id] = Math.min(a.badges[id], b.badges[id]);
+  for (const k of ["rv","best","perfect","spoke","top3"]) m[k] = Math.max(a[k]||0, b[k]||0);
   const sa = a.streak||{n:0,last:null}, sb = b.streak||{n:0,last:null};
   m.streak = (sa.last||0) > (sb.last||0) ? sa : (sb.last||0) > (sa.last||0) ? sb : (sa.n >= sb.n ? sa : sb);
   return m;
@@ -164,7 +168,8 @@ async function loadBoard(){
   if (!SB || !MY_ID) return;
   const { data, error } = await SB.from("board").select("*").order("learned", {ascending:false}).limit(500);
   if (error){ BOARD = BOARD || []; }
-  else BOARD = data.map(r => ({id:r.user_id, learned:r.learned, strong:r.strong, lessons:r.lessons, streak:{n:r.streak_n, last:r.streak_last}, t:Date.parse(r.updated_at)}));
+  else BOARD = data.map(r => ({id:r.user_id, learned:r.learned, strong:r.strong, lessons:r.lessons, streak:{n:r.streak_n, last:r.streak_last}, t:Date.parse(r.updated_at),
+    wk:r.week_start||0, wl:r.week_learned||0, wls:r.week_lessons||0, bd:r.badges||0}));
   const ids = BOARD.map(r => r.id).filter(id => !PROFILES[id]);
   if (ids.length){
     const { data: ps } = await SB.from("profiles").select("id, display_name, avatar_url").in("id", ids);
@@ -192,6 +197,7 @@ function touchStreak(){
   if (g === 1) P.streak = {n: st.n + 1, last: t, fz: st.fz || 0};
   else if (g === 2 && restReady(st, t)){ P.streak = {n: st.n + 1, last: t, fz: t - 1}; STREAK_SAVED = true; }
   else P.streak = {n: 1, last: t, fz: st.fz || 0};
+  P.best = Math.max(P.best || 0, P.streak.n);
 }
 const learnedWords = () => Object.keys(P.srs).filter(w => WORDS[w]);
 const dueWords = (day=today()) => learnedWords().filter(w => P.srs[w][1] <= day);
@@ -342,7 +348,8 @@ function renderToday(){
     <ol class="td-list">${tasks.map((x, i) => `<li class="${x.done ? "done" : ""}${x.off ? " off" : ""}">
       <span class="td-dot">${x.done ? I.check : i + 1}</span>
       <div class="td-txt"><b>${esc(x.title)}</b><small>${x.sub}</small></div>${x.btn}</li>`).join("")}</ol>
-    <p class="td-rest">${doneAll ? "Bạn đã hoàn thành mục tiêu hôm nay. Hẹn gặp lại ngày mai!" : rest}</p>
+    <div class="td-foot"><p class="td-rest">${doneAll ? "Bạn đã hoàn thành mục tiêu hôm nay. Hẹn gặp lại ngày mai!" : rest}</p>
+      <button class="td-remind" data-act="remind-open">🔔 Nhắc học: <b>${remindLabel()}</b></button></div>
   </section>`;
 }
 function renderWeekbar(){
@@ -563,7 +570,7 @@ function listen(btn){
     done = true;
     const res = speechScore(target, Array.from(e.results[0], a => a.transcript)), pct = Math.round(res.pct * 100);
     const heard = `<span class="heard">Máy nghe: “${esc(res.heard)}”</span>`;
-    if (res.pct >= .85) setFb(fb, "ok", `Chuẩn rồi! 🎉 ${pct}% ${heard}`);
+    if (res.pct >= .85){ setFb(fb, "ok", `Chuẩn rồi! 🎉 ${pct}% ${heard}`); P.spoke = (P.spoke||0) + 1; save(); announceBadges(checkBadges()); }
     else if (res.pct >= .6) setFb(fb, "mid", `Khá tốt: ${pct}%. Nghe mẫu rồi thử lại nhé. ${heard}`);
     else setFb(fb, "bad", `Chưa giống lắm (${pct}%). Bấm loa nghe mẫu, rồi đọc chậm và rõ hơn. ${heard}`);
   };
@@ -750,7 +757,7 @@ function finishAnswer(ok){
   v.answered = true;
   const first = !v.retry.has(v.i);
   if (ok) v.right += first ? 1 : 0;
-  if (v.mode==="recall" && first){ grade(w.w, ok && v.hints===0); touchStreak(); save(); renderStats(); }
+  if (v.mode==="recall" && first){ grade(w.w, ok && v.hints===0); P.rv = (P.rv||0) + 1; touchStreak(); save(); renderStats(); }
   if (!ok && first){ v.wrong.push(w.w); v.items.push({...it, opts:null}); v.retry.add(v.items.length-1); }
   const fb = $("#fb");
   fb.className = "feedback " + (ok ? "ok" : "no");
@@ -775,6 +782,155 @@ function answerText(){
   inp.classList.add(ok ? "ok" : "no"); inp.readOnly = true;
   finishAnswer(ok);
 }
+/* ---------- nhắc học hằng ngày: email (máy chủ gửi) hoặc sự kiện lặp lại trong lịch ---------- */
+let REMIND = null, REMIND_ERR = null;   // REMIND = dòng trong bảng reminders của người học
+const pad2 = n => String(n).padStart(2, "0");
+const calHour = () => { const v = prefGet("vc-cal-hour", ""); return v === "" ? null : +v; };
+function remindLabel(){
+  const parts = [];
+  if (REMIND && REMIND.email_on) parts.push(`email ${pad2(REMIND.hour)}:00`);
+  if (calHour() != null) parts.push(`lịch ${pad2(calHour())}:00`);
+  return parts.length ? parts.join(" · ") : "đang tắt";
+}
+async function loadReminder(){
+  if (!SB || !MY_ID) return;
+  try{
+    const { data, error } = await SB.from("reminders").select("email_on, hour, tz").eq("user_id", MY_ID).maybeSingle();
+    if (error) REMIND_ERR = error; else REMIND = data || null;
+  }catch(e){ REMIND_ERR = e; }
+  if (tab === "lesson" && !view) renderLesson();
+}
+const SITE = () => new URL("index.html", location.href).href;
+function nextAt(hour){
+  const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0);
+  if (d <= now) d.setDate(d.getDate() + 1);
+  return d;
+}
+const icsStamp = d => `${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+const CAL_TITLE = "Học tiếng Anh · Vocabulary Challenge";
+const calDesc = () => `Ôn các từ đến hạn và học 10 từ mới, khoảng 20 phút: ${SITE()}`;
+function gcalUrl(hour){
+  const d = nextAt(hour), e = new Date(d.getTime() + 15 * 60000);
+  const q = new URLSearchParams({action: "TEMPLATE", text: CAL_TITLE, details: calDesc(), dates: icsStamp(d) + "/" + icsStamp(e),
+    ctz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh", recur: "RRULE:FREQ=DAILY"});
+  return "https://calendar.google.com/calendar/render?" + q.toString();
+}
+function downloadIcs(hour){
+  const icsText = s => s.replace(/\\/g, "\\\\").replace(/([,;])/g, "\\$1").replace(/\n/g, "\\n");
+  const now = new Date(), stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  // giờ "trôi nổi" (không gắn múi giờ): lịch sẽ nhắc đúng giờ địa phương của thiết bị
+  const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Vocabulary Challenge//VI","CALSCALE:GREGORIAN","METHOD:PUBLISH",
+    "BEGIN:VEVENT", `UID:vc-daily-${MY_ID || "guest"}@vocabulary-challenge`, `DTSTAMP:${stamp}`, `DTSTART:${icsStamp(nextAt(hour))}`,
+    "DURATION:PT15M", "RRULE:FREQ=DAILY", `SUMMARY:${icsText(CAL_TITLE)}`, `DESCRIPTION:${icsText(calDesc())}`, `URL:${SITE()}`,
+    "BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${icsText("Đến giờ học tiếng Anh rồi!")}`,"TRIGGER:PT0M","END:VALARM",
+    "END:VEVENT","END:VCALENDAR"].join("\r\n");
+  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([ics], {type: "text/calendar"})), download: "nhac-hoc-vocabulary-challenge.ics"});
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function openRemind(){
+  toggleMenu(false);
+  let el = $("#rm-dlg");
+  if (!el){ el = document.createElement("div"); el.id = "rm-dlg"; el.className = "tour"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "rm-t"); document.body.appendChild(el); }
+  const hour = (REMIND && REMIND.hour != null) ? REMIND.hour : (calHour() != null ? calHour() : 20);
+  const hours = Array.from({length: 18}, (_, i) => i + 6);
+  el.innerHTML = `<div class="tour-card rm-card">
+    <span class="tour-ic">🔔</span>
+    <h3 id="rm-t">Nhắc học hằng ngày</h3>
+    <p class="rm-sub">Chọn giờ bạn thường rảnh. Học đều mỗi ngày một chút là cách nhanh nhất để nhớ lâu.</p>
+    <label class="rm-hour">Giờ nhắc <select id="rm-hour">${hours.map(h => `<option value="${h}" ${h === hour ? "selected" : ""}>${pad2(h)}:00</option>`).join("")}</select></label>
+    <div class="rm-opt">
+      <h4>📧 Email nhắc học</h4>
+      <p>Gửi tới <b>${esc((ME && ME.email) || "")}</b> lúc giờ đã chọn, <b>chỉ những ngày bạn chưa học</b>. Thư cho biết số từ cần ôn và chuỗi ngày của bạn.</p>
+      <label class="rm-switch"><input type="checkbox" id="rm-email" ${REMIND && REMIND.email_on ? "checked" : ""}><span>Bật email nhắc học</span></label>
+    </div>
+    <div class="rm-opt">
+      <h4>📅 Nhắc bằng lịch trên điện thoại / máy tính</h4>
+      <p>Thêm một sự kiện lặp lại mỗi ngày vào lịch của bạn. Lịch sẽ tự hiện thông báo, kể cả khi bạn không mở email.</p>
+      <div class="rm-cal"><a class="btn white" id="rm-gcal" href="${esc(gcalUrl(hour))}" target="_blank" rel="noopener">Thêm vào Google Calendar</a>
+        <button class="btn white" data-act="rm-ics">Tải tệp lịch (iPhone, Outlook)</button></div>
+      <small class="muted">Muốn đổi giờ hoặc tắt nhắc bằng lịch: sửa hoặc xóa sự kiện ngay trong ứng dụng lịch.</small>
+    </div>
+    <p class="rm-msg" id="rm-msg" role="status"></p>
+    <div class="tour-btns"><button class="btn ghost" data-act="rm-close">Đóng</button><button class="btn primary" data-act="rm-save">Lưu cài đặt</button></div>
+  </div>`;
+  el.hidden = false;
+  $("#rm-hour").addEventListener("change", () => { $("#rm-gcal").href = gcalUrl(+$("#rm-hour").value); });
+  $("#rm-gcal").addEventListener("click", () => { prefSet("vc-cal-hour", $("#rm-hour").value); });
+  $("#rm-hour").focus();
+}
+function closeRemind(){ const el = $("#rm-dlg"); if (el) el.hidden = true; if (tab === "lesson" && !view) renderLesson(); }
+async function saveRemind(){
+  const msg = $("#rm-msg"), on = $("#rm-email").checked, hour = +$("#rm-hour").value;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
+  msg.className = "rm-msg"; msg.textContent = "Đang lưu…";
+  const row = {email_on: on, hour, tz};
+  const { error } = REMIND ? await SB.from("reminders").update(row).eq("user_id", MY_ID)
+                           : await SB.from("reminders").insert(Object.assign({user_id: MY_ID}, row));
+  if (error){
+    msg.className = "rm-msg err";
+    msg.textContent = /reminders|PGRST205|42P01|schema cache/i.test((error.code||"") + (error.message||""))
+      ? "Máy chủ chưa bật chức năng nhắc học. Chủ trang cần chạy lại tệp supabase/schema.sql." : "Chưa lưu được, vui lòng thử lại.";
+    return;
+  }
+  REMIND = Object.assign({}, REMIND || {}, row);
+  msg.className = "rm-msg ok";
+  msg.textContent = on ? `Đã bật. Bạn sẽ nhận email lúc ${pad2(hour)}:00 vào những ngày chưa học.` : "Đã lưu. Email nhắc học đang tắt.";
+}
+
+/* ---------- huy hiệu cột mốc ---------- */
+const BADGES = [
+  {id:"first",   ic:"🌱", name:"Khởi động",         desc:"Hoàn thành bài học đầu tiên", k:"lessons", goal:1},
+  {id:"l5",      ic:"📘", name:"Tuần đầu tiên",     desc:"Hoàn thành 5 bài học",       k:"lessons", goal:5},
+  {id:"l20",     ic:"📚", name:"Mọt sách",          desc:"Hoàn thành 20 bài học",      k:"lessons", goal:20},
+  {id:"w50",     ic:"🥉", name:"50 từ",             desc:"Học được 50 từ",             k:"learned", goal:50},
+  {id:"w100",    ic:"🥈", name:"100 từ",            desc:"Học được 100 từ",            k:"learned", goal:100},
+  {id:"w200",    ic:"🥇", name:"200 từ",            desc:"Học được 200 từ",            k:"learned", goal:200},
+  {id:"w400",    ic:"🏆", name:"400 từ",            desc:"Học được 400 từ",            k:"learned", goal:400},
+  {id:"w1000",   ic:"💎", name:"1000 từ",           desc:"Học được 1000 từ",           k:"learned", goal:1000},
+  {id:"w2000",   ic:"👑", name:"Bậc thầy 2000 từ",  desc:"Học trọn 2000 từ cốt lõi",   k:"learned", goal:2000},
+  {id:"s3",      ic:"🔥", name:"Chuỗi 3 ngày",      desc:"Học 3 ngày liên tiếp",       k:"best",    goal:3},
+  {id:"s7",      ic:"⚡", name:"Chuỗi 7 ngày",      desc:"Học 7 ngày liên tiếp",       k:"best",    goal:7},
+  {id:"s30",     ic:"🌟", name:"Chuỗi 30 ngày",     desc:"Học 30 ngày liên tiếp",      k:"best",    goal:30},
+  {id:"s100",    ic:"🚀", name:"Chuỗi 100 ngày",    desc:"Học 100 ngày liên tiếp",     k:"best",    goal:100},
+  {id:"perfect", ic:"🎯", name:"Điểm tuyệt đối",    desc:"Đúng hết ngay lần đầu trong một bài kiểm tra", k:"perfect", goal:1},
+  {id:"rv100",   ic:"🔁", name:"Chăm ôn bài",       desc:"Ôn 100 lượt ở Recall",       k:"rv",      goal:100},
+  {id:"rv500",   ic:"♻️", name:"Ôn không nghỉ",     desc:"Ôn 500 lượt ở Recall",       k:"rv",      goal:500},
+  {id:"strong50",ic:"🧠", name:"Trí nhớ vững",      desc:"50 từ đạt mức nhớ vững",     k:"strong",  goal:50},
+  {id:"speak10", ic:"🎤", name:"Dám nói",           desc:"Đọc chuẩn 10 lần ở phần luyện nói", k:"spoke", goal:10},
+  {id:"top3",    ic:"🏅", name:"Top 3 tuần",        desc:"Lọt top 3 bảng xếp hạng tuần", k:"top3",  goal:1}
+];
+function badgeStats(){
+  const learned = learnedWords();
+  return {lessons: Object.keys(P.done).filter(id => LESSONS.some(l => l.id===id)).length, learned: learned.length,
+    strong: learned.filter(w => P.srs[w][0] >= STRONG).length, best: Math.max(P.best||0, streakNow()),
+    perfect: P.perfect||0, rv: P.rv||0, spoke: P.spoke||0, top3: P.top3||0};
+}
+// Trao huy hiệu mới đạt được; trả về danh sách vừa nhận
+function checkBadges(){
+  const st = badgeStats(), t = today(), got = [];
+  for (const b of BADGES) if (!P.badges[b.id] && st[b.k] >= b.goal){ P.badges[b.id] = t; got.push(b); }
+  if (got.length) save();
+  return got;
+}
+let toastTimer = null;
+function toast(html){
+  let el = $("#vc-toast");
+  if (!el){ el = document.createElement("div"); el.id = "vc-toast"; el.className = "vc-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.innerHTML = html; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+}
+function announceBadges(list){
+  if (!list.length) return;
+  toast(`<span class="tb-ic">${list.map(b => b.ic).join(" ")}</span><span><b>Huy hiệu mới!</b> ${list.map(b => esc(b.name)).join(", ")}</span>`);
+}
+function renderBadges(){
+  const st = badgeStats(), n = BADGES.filter(b => P.badges[b.id]).length;
+  return `<section class="card badges-card" id="badges"><div class="card-head"><h3>🏅 Huy hiệu</h3><span class="seen-chip">${n}/${BADGES.length}</span></div>
+    <div class="bgrid">${BADGES.map(b => { const got = P.badges[b.id], cur = Math.min(st[b.k], b.goal);
+      return `<div class="bdg${got ? " got" : ""}" title="${esc(b.desc)}"><span class="bic">${b.ic}</span><b>${esc(b.name)}</b><small>${got ? "Đạt ngày " + fmtDay(got) : esc(b.desc)}</small>
+        ${got ? "" : `<span class="bbar"><i style="width:${cur / b.goal * 100}%"></i></span><small class="bnum">${cur}/${b.goal}</small>`}</div>`; }).join("")}</div></section>`;
+}
+
 function myRank(){
   if (!BOARD || !MY_ID) return null;
   const n = learnedWords().length, others = BOARD.filter(r => r.id !== MY_ID);
@@ -795,7 +951,6 @@ function streakPill(){
 }
 const confetti = () => `<div class="confetti" aria-hidden="true">${Array.from({length:28}, (_, i) =>
   `<i style="left:${(i*37)%100}%;animation-delay:${(i%7)*0.12}s;animation-duration:${1.6 + (i%5)*0.25}s"></i>`).join("")}</div>`;
-const WORD_MILESTONES = [50,100,200,300,400,500,750,1000,1500,2000], STREAK_MILESTONES = [3,7,14,30,60,100,200,365];
 function renderLessonDone(L, before, opts){
   const right = opts.right, n = opts.n, known = opts.known || 0, wrong = opts.wrong || [];
   const after = {learned: learnedWords().length, streak: streakNow(), rank: myRank()};
@@ -808,10 +963,7 @@ function renderLessonDone(L, before, opts){
   const dWords = after.learned - before.learned, dStreak = after.streak - before.streak;
   const rankUp = before.rank && after.rank && after.rank.pos < before.rank.pos;
   const notes = [];
-  const wm = WORD_MILESTONES.find(m => before.learned < m && after.learned >= m);
-  if (wm) notes.push(`🏅 Cột mốc mới: bạn đã học <b>${wm} từ</b>!`);
-  const sm = STREAK_MILESTONES.find(m => before.streak < m && after.streak >= m);
-  if (sm) notes.push(`🔥 Chuỗi <b>${sm} ngày</b> liên tiếp. Giữ vững phong độ nhé!`);
+  for (const b of checkBadges()) notes.push(`${b.ic} Huy hiệu mới: <b>${esc(b.name)}</b> · ${esc(b.desc)}`);
   if (STREAK_SAVED) notes.push("🛡️ Hôm qua bạn nghỉ, <b>ngày nghỉ phép</b> đã giữ chuỗi cho bạn. Ngày nghỉ phép có lại sau 7 ngày.");
   if (known) notes.push(`✓ ${known} từ bạn đã biết được bỏ qua, sẽ được hỏi lại sau 7 ngày để chắc bạn còn nhớ.`);
   const nx = nextLesson(L);
@@ -842,11 +994,14 @@ function renderLessonDone(L, before, opts){
 function renderSummary(){
   const v = view, n = new Set(v.items.map(x=>x.w.w)).size;
   if (v.mode==="lesson"){
-    const L = lessonById(P.cur), before = completeLesson(L);
+    const L = lessonById(P.cur);
+    if (n >= 5 && v.right === n) P.perfect = (P.perfect||0) + 1;
+    const before = completeLesson(L);
     return renderLessonDone(L, before, {right: v.right, n, wrong: v.wrong, known: v.known});
   }
   const nextDue = Math.min(...learnedWords().map(w => P.srs[w][1]));
   const pct = n ? v.right/n : 0;
+  setTimeout(() => announceBadges(checkBadges()), 400);
   panel.innerHTML = `<div class="summary">
     <div class="label">${esc(v.title)}</div>
     <div class="score">${v.right}/${n}</div>
@@ -951,7 +1106,7 @@ function rateCard(r){
     else if (r==="easy") box = Math.min(MAX_BOX, box+1);
     else box = Math.max(1, box);
     P.srs[it.w] = [box, t + (r==="easy" ? INTERVAL[box] : 1), learned];
-    v.tally[r]++; it.graded = true;
+    v.tally[r]++; it.graded = true; P.rv = (P.rv||0) + 1;
     touchStreak(); save(); renderStats();
   }
   if (r==="hard" && it.again < 2) v.items.push({w:it.w, again:it.again+1, graded:true});
@@ -960,6 +1115,7 @@ function rateCard(r){
 }
 function renderCardsSummary(){
   const v = view, n = v.items.filter(x => !x.again).length;
+  setTimeout(() => announceBadges(checkBadges()), 400);
   const nextDue = learnedWords().length ? Math.min(...learnedWords().map(w => P.srs[w][1])) : today()+1;
   panel.innerHTML = `<div class="summary">
     <div class="label">${esc(v.title)}</div>
@@ -1012,6 +1168,7 @@ function renderPlan(){
         <div class="steps">${steps.map(([tx,img],i) => `<div class="step s${i+1}"><span class="num">${i+1}</span><p>${tx}</p><img src="img/${img}.webp" alt="" loading="lazy"></div>`).join("")}</div>
       </section>
     </div>
+    ${renderBadges()}
     <div class="card resetbar">
       <span class="tip">${I.bulb}Xóa toàn bộ tiến độ để học lại từ đầu.</span>
       <div class="confirm" id="reset-area"><button class="btn redline" data-act="reset-ask">${ic('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>')}Xóa tiến độ</button></div>
@@ -1021,11 +1178,17 @@ function renderPlan(){
 
 /* ---------- learner + leaderboard ---------- */
 const effStreak = st => st && st.last >= today()-2 ? (st.n||0) : 0;
+// Thứ Hai của tuần chứa ngày t (ngày 0 = 01/01/1970 là thứ Năm)
+const weekStart = (t = today()) => t - ((t + 3) % 7);
+let NO_WEEK = false;   // máy chủ chưa có cột bảng tuần: ghi như cũ
 function boardStats(){
-  const learned = learnedWords();
+  const learned = learnedWords(), wk = weekStart(), valid = id => LESSONS.some(l=>l.id===id);
   return {learned: learned.length, strong: learned.filter(w => P.srs[w][0] >= STRONG).length,
-    lessons: Object.keys(P.done).filter(id => LESSONS.some(l=>l.id===id)).length,
-    streak: {n: P.streak.n||0, last: P.streak.last||0}};
+    lessons: Object.keys(P.done).filter(valid).length,
+    streak: {n: P.streak.n||0, last: P.streak.last||0},
+    week_start: wk, week_learned: learned.filter(w => (P.srs[w][2]||0) >= wk).length,
+    week_lessons: Object.entries(P.done).filter(([id, d]) => valid(id) && d >= wk).length,
+    badges: Object.keys(P.badges||{}).length};
 }
 function writeBoard(){
   if (!online || !MY_ID || !DATA) return;
@@ -1035,14 +1198,21 @@ function writeBoard(){
   if (key === lastBoard) return;
   lastBoard = key;
   boardWrite = boardWrite.then(async () => {
-    const { error } = await SB.from("board").upsert({user_id: MY_ID, learned: st.learned, strong: st.strong, lessons: st.lessons,
-      streak_n: st.streak.n, streak_last: st.streak.last || 0, updated_at: new Date().toISOString()});
+    const row = {user_id: MY_ID, learned: st.learned, strong: st.strong, lessons: st.lessons,
+      streak_n: st.streak.n, streak_last: st.streak.last || 0, updated_at: new Date().toISOString()};
+    const wk = {week_start: st.week_start, week_learned: st.week_learned, week_lessons: st.week_lessons, badges: st.badges};
+    let { error } = await SB.from("board").upsert(NO_WEEK ? row : Object.assign({}, row, wk));
+    if (error && !NO_WEEK && /PGRST204|column/i.test((error.code||"") + " " + (error.message||""))){
+      NO_WEEK = true; ({ error } = await SB.from("board").upsert(row));
+    }
     if (error) lastBoard = "";
   });
 }
 const RANK_KEYS = {learned:"Từ đã học", streak:"Chuỗi ngày", lessons:"Bài đã xong", strong:"Từ đã vững"};
-let rankBy = "learned";
-const rankVal = (r, k) => k==="streak" ? effStreak(r.streak) : (r[k]||0);
+const WEEK_KEYS = {wl:"Từ trong tuần", wls:"Bài trong tuần", streak:"Chuỗi ngày"};
+let rankBy = "wl", rankScope = "week";
+const rankKeys = () => rankScope === "week" ? WEEK_KEYS : RANK_KEYS;
+const rankVal = (r, k) => k==="streak" ? effStreak(r.streak) : (k==="wl" || k==="wls") ? (r.wk === weekStart() ? (r[k]||0) : 0) : (r[k]||0);
 function rankedBoard(k = rankBy){
   return (BOARD||[]).slice().sort((a,b) => rankVal(b,k)-rankVal(a,k) || (b.learned||0)-(a.learned||0) || (a.t||0)-(b.t||0));
 }
@@ -1077,32 +1247,44 @@ async function renderRank(){
   const tok = ++rankToken;
   const trophy = ic('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>');
   const info = ic('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>');
+  const K = rankKeys(); if (!(rankBy in K)) rankBy = Object.keys(K)[0];
+  const t = today(), ws = weekStart(t), left = ws + 7 - t;
   const head = `<div class="rk-head"><h2>${trophy}Bảng xếp hạng</h2>
-    <div class="sorts" role="group" aria-label="Xếp theo">${Object.entries(RANK_KEYS).map(([k,l]) => `<button data-act="rank-by" data-k="${k}" aria-pressed="${k===rankBy}">${l}</button>`).join("")}</div></div>`;
+    <div class="scope" role="group" aria-label="Phạm vi"><button data-act="rank-scope" data-s="week" aria-pressed="${rankScope==="week"}">Tuần này</button><button data-act="rank-scope" data-s="all" aria-pressed="${rankScope==="all"}">Tất cả</button></div>
+    <div class="sorts" role="group" aria-label="Xếp theo">${Object.entries(K).map(([k,l]) => `<button data-act="rank-by" data-k="${k}" aria-pressed="${k===rankBy}">${l}</button>`).join("")}</div></div>
+    ${rankScope==="week" ? `<p class="rk-week">📅 Tuần ${fmtDay(ws)} – ${fmtDay(ws+6)} · bảng làm mới vào <b>thứ Hai</b> (${left === 1 ? "ngày mai" : `còn ${left} ngày`}). Ai cũng có cơ hội lên top mỗi tuần!${NO_WEEK ? " <i>(Chủ trang cần chạy lại tệp schema.sql để bật bảng tuần.)</i>" : ""}</p>` : ""}`;
   const note = `<p class="rk-note">${info}<span>Mỗi người chỉ thấy tiến độ chi tiết của riêng mình. Bảng này chỉ hiện các con số tổng: số từ đã học, từ đã vững, số bài đã xong và chuỗi ngày học. Hoàn thành bài học đầu tiên để xuất hiện trên bảng.</span></p>`;
   if (!BOARD){
     panel.innerHTML = `<div class="card rk-wrap">${head}<p class="muted" style="margin:0">Đang tải bảng xếp hạng…</p>${note}</div>`;
     return;
   }
-  const rows = rankedBoard();
+  let rows = rankedBoard();
+  if (rankScope === "week") rows = rows.filter(r => rankVal(r, "wl") + rankVal(r, "wls") > 0);
   if (!rows.length){
-    panel.innerHTML = `<div class="card rk-wrap">${head}<div class="empty"><h2>Chưa có ai trên bảng</h2><p>Hoàn thành bài học đầu tiên để trở thành người đầu tiên trên bảng xếp hạng.</p><button class="btn primary" data-tab="lesson">Đi đến Bài học</button></div>${note}</div>`;
+    panel.innerHTML = rankScope === "week"
+      ? `<div class="card rk-wrap">${head}<div class="empty"><h2>Tuần này chưa ai học</h2><p>Hoàn thành một bài học để dẫn đầu bảng xếp hạng tuần!</p><button class="btn primary" data-tab="lesson">Đi đến Bài học</button></div>${note}</div>`
+      : `<div class="card rk-wrap">${head}<div class="empty"><h2>Chưa có ai trên bảng</h2><p>Hoàn thành bài học đầu tiên để trở thành người đầu tiên trên bảng xếp hạng.</p><button class="btn primary" data-tab="lesson">Đi đến Bài học</button></div>${note}</div>`;
     return;
+  }
+  if (rankScope === "week" && rows.length >= 3 && !P.top3){
+    const i = rows.findIndex(r => r.id === MY_ID);
+    if (i >= 0 && i < 3){ P.top3 = 1; setTimeout(() => announceBadges(checkBadges()), 300); }
   }
   const ps = PROFILES;
   if (tok !== rankToken || tab!=="rank" || view) return;
   const nm = r => (ps[r.id] && ps[r.id].name) || (r.id===MY_ID ? (ME && ME.name) || "Bạn" : "Người học");
   const av = r => (ps[r.id] && ps[r.id].avatarUrl) || "";
-  const unit = {learned:"từ", streak:"ngày", lessons:"bài", strong:"từ"}[rankBy];
+  const unit = {learned:"từ", streak:"ngày", lessons:"bài", strong:"từ", wl:"từ", wls:"bài"}[rankBy];
   const top = rows.slice(0,3);
   panel.innerHTML = `<div class="card rk-wrap">${head}
     <div class="podium">${top.map((r,i) => `<div class="pod p${i+1}"><span class="medal">${i+1}</span><img data-av="${i}" alt=""><div class="nm" data-nm="${i}"></div>${r.id===MY_ID?'<span class="you">Bạn</span>':""}<div class="val">${rankVal(r,rankBy)}<small>${unit}</small></div></div>`).join("")}</div>
     <div class="rk-list" role="table" aria-label="Bảng xếp hạng">
-      <div class="rk-row hd" role="row"><span>#</span><span></span><span>Người học</span>${Object.entries(RANK_KEYS).map(([k,l]) => `<span class="${k===rankBy?"on":""}">${l}</span>`).join("")}</div>
-      ${rows.map((r,i) => `<div class="rk-row ${r.id===MY_ID?"me-row":""}" role="row"><span class="rpos">${i+1}</span><img data-avr="${i}" alt=""><span class="nm" data-nmr="${i}"></span>${Object.keys(RANK_KEYS).map(k => `<span class="c ${k===rankBy?"on":""}">${rankVal(r,k)}</span>`).join("")}</div>`).join("")}
+      <div class="rk-row hd ${rankScope==="week" ? "wk" : ""}" role="row"><span>#</span><span></span><span>Người học</span>${Object.entries(K).map(([k,l]) => `<span class="${k===rankBy?"on":""}">${l}</span>`).join("")}</div>
+      ${rows.map((r,i) => `<div class="rk-row ${rankScope==="week" ? "wk" : ""} ${r.id===MY_ID?"me-row":""}" role="row"><span class="rpos">${i+1}</span><img data-avr="${i}" alt=""><span class="nm" data-nmr="${i}"></span>${Object.keys(K).map(k => `<span class="c ${k===rankBy?"on":""}">${rankVal(r,k)}</span>`).join("")}</div>`).join("")}
     </div>${note}</div>`;
   top.forEach((r,i) => { const im = panel.querySelector(`[data-av="${i}"]`); if (av(r)) im.src = av(r); else im.remove(); panel.querySelector(`[data-nm="${i}"]`).textContent = nm(r); });
-  rows.forEach((r,i) => { const im = panel.querySelector(`[data-avr="${i}"]`); if (av(r)) im.src = av(r); else im.style.visibility = "hidden"; const n = panel.querySelector(`[data-nmr="${i}"]`); n.textContent = nm(r); if (r.id===MY_ID){ const y = document.createElement("span"); y.className = "you"; y.textContent = "Bạn"; n.appendChild(y); } });
+  rows.forEach((r,i) => { const im = panel.querySelector(`[data-avr="${i}"]`); if (av(r)) im.src = av(r); else im.style.visibility = "hidden"; const n = panel.querySelector(`[data-nmr="${i}"]`); n.textContent = nm(r); if (r.id===MY_ID){ const y = document.createElement("span"); y.className = "you"; y.textContent = "Bạn"; n.appendChild(y); }
+    const bd = r.id===MY_ID ? Object.keys(P.badges||{}).length : r.bd; if (bd){ const c = document.createElement("span"); c.className = "bd-n"; c.title = bd + " huy hiệu"; c.textContent = "🏅" + bd; n.appendChild(c); } });
 }
 
 
@@ -1209,6 +1391,8 @@ function renderHelp(){
   panel.className = "panel bare";
   const faq = [
     ["Mã giới thiệu là gì? Tôi xem mã của mình ở đâu?", "Mỗi tài khoản có một mã riêng gồm <b>tên gọi viết không dấu</b> và 8 ký tự ngẫu nhiên. Ví dụ bạn tên Chí Nhân thì mã có dạng <b>NHAN-AB12CD34</b>. Mã giữ nguyên kể cả khi bạn đổi tên hiển thị. Bấm vào <b>avatar ở góc phải</b> để xem mã, bấm <b>Sao chép</b> để gửi mã, hoặc <b>Sao chép link mời</b> để gửi link đăng ký có điền sẵn mã. Bạn bè nhập mã vào ô <b>Mã người giới thiệu</b> khi đăng ký (ô này không bắt buộc). Số người bạn đã giới thiệu cũng hiện ngay dưới mã."],
+    ["Làm sao để được nhắc học mỗi ngày?", "Bấm <b>🔔 Nhắc học</b> ở thẻ Nhiệm vụ hôm nay (hoặc mục <b>Nhắc học hằng ngày</b> trong menu ảnh đại diện), chọn giờ, rồi chọn cách nhắc: <b>email</b> (chỉ gửi những ngày bạn chưa học, có link tắt ở cuối thư) và/hoặc <b>thêm sự kiện lặp lại vào lịch</b> Google Calendar, iPhone, Outlook."],
+    ["Bảng xếp hạng tuần và huy hiệu là gì?", "Bảng <b>Tuần này</b> tính số từ và số bài bạn học từ thứ Hai, tự làm mới mỗi thứ Hai, nên người mới cũng có cơ hội lên top. Bảng <b>Tất cả</b> tính từ trước tới nay. <b>Huy hiệu</b> được trao khi bạn đạt cột mốc: số từ, chuỗi ngày, điểm tuyệt đối, chăm ôn, luyện nói, top 3 tuần… Xem tất cả ở cuối trang <b>Lộ trình</b>."],
     ["Hội thoại công sở và luyện nói dùng thế nào?", "Mỗi bài có một đoạn <b>hội thoại ở nơi làm việc</b> dùng lại đủ 10 từ của bài, nằm dưới thẻ từ. Bấm <b>Nghe cả đoạn</b> để nghe, bấm vào từ được tô màu để xem lại thẻ từ. Bấm nút <b>micro</b> 🎤 (trên thẻ từ hoặc từng câu hội thoại) rồi đọc to: trình duyệt nhận giọng nói và chấm xem bạn nói giống câu mẫu bao nhiêu phần trăm. Luyện nói chạy tốt nhất trên Chrome và Edge; lần đầu trình duyệt sẽ hỏi quyền dùng micro."],
     ["Nút “Tôi biết từ này rồi” dùng để làm gì?", "Nếu đã biết chắc một từ, bấm nút này trên thẻ từ. Từ đó được <b>bỏ qua trong bài kiểm tra</b> và tính là đã học, nhưng vẫn được hỏi lại sau <b>7 ngày</b> để chắc bạn còn nhớ. Bấm nhầm thì chọn <b>Bỏ đánh dấu</b>."],
     ["Lỡ bận một ngày thì chuỗi ngày học có mất không?", "Không. Mỗi 7 ngày bạn có <b>1 ngày nghỉ phép</b>: bỏ học đúng 1 ngày, hôm sau học tiếp thì chuỗi vẫn được giữ. Nếu đã dùng ngày nghỉ phép trong 7 ngày qua, hoặc nghỉ từ 2 ngày trở lên, chuỗi sẽ bắt đầu lại từ 1. Xem số ngày nghỉ phép còn lại ở thẻ <b>Nhiệm vụ hôm nay</b>."],
@@ -1347,6 +1531,7 @@ document.addEventListener("click", e => {
   }
   else if (act==="voice-test"){ say("Nice to meet you. Let's learn some new words today."); }
   else if (act==="rank-by"){ rankBy = a.dataset.k; renderRank(); }
+  else if (act==="rank-scope"){ rankScope = a.dataset.s; rankBy = rankScope === "week" ? "wl" : "learned"; renderRank(); }
   else if (act==="flip"){ if (view && view.type==="cards"){ view.flipped = !view.flipped; const f = $(".flip"); f.classList.toggle("on", view.flipped); f.setAttribute("aria-pressed", view.flipped); if (view.flipped) say(view.items[view.i].w); } }
   else if (act==="week-next"){ pickWeek = pickWeek % WEEKS.length + 1; renderLesson(); }
   else if (act==="fam-toggle"){ famOpen = !famOpen; renderFam(WORDS[sel]); }
@@ -1358,6 +1543,10 @@ document.addEventListener("click", e => {
   else if (act==="quit" || act==="back"){ view = null; rerender(); }
   else if (act==="dlg-play"){ dlgPlayAll(); }
   else if (act==="dlg-vi"){ const on = prefGet("vc-dlg-vi","1") !== "1"; prefSet("vc-dlg-vi", on ? "1" : "0"); const c = $("#dlg"); if (c) c.classList.toggle("no-vi", !on); a.textContent = (on ? "Ẩn" : "Hiện") + " bản dịch"; }
+  else if (act==="remind-open"){ openRemind(); }
+  else if (act==="rm-close"){ closeRemind(); }
+  else if (act==="rm-save"){ saveRemind(); }
+  else if (act==="rm-ics"){ const h = +$("#rm-hour").value; prefSet("vc-cal-hour", String(h)); downloadIcs(h); }
   else if (act==="home"){ setTab("lesson"); window.scrollTo({top:0, behavior:"smooth"}); }
   else if (act==="know" || act==="unknow"){ toggleKnown(sel, act==="know"); }
   else if (act==="go-lesson"){ const id = a.dataset.id; if (id && id!==P.cur){ P.cur = id; pickWeek = lessonById(id).week; sel = null; save(); } view = null; tab = "lesson"; renderLesson(); setTimeout(() => { const g = $(".lgrid"); if (g) g.scrollIntoView({behavior:"smooth", block:"start"}); }, 50); }
@@ -1371,6 +1560,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if ($("#del-dlg") && !$("#del-dlg").hidden){ if (e.key==="Escape") closeDelete(); return; }
+  if ($("#rm-dlg") && !$("#rm-dlg").hidden){ if (e.key==="Escape") closeRemind(); return; }
   if ($("#tour") && !$("#tour").hidden){ if (e.key==="Escape") closeTour(); return; }
   if (e.key==="Escape" && $("#me-menu") && !$("#me-menu").hidden){ toggleMenu(false); return; }
   if (view && view.type==="cards"){
@@ -1397,6 +1587,7 @@ async function loadExtras(){
     ANN = data && data.value; showAnnouncement();
   }catch(e){}
   checkAdmin();
+  loadReminder();
 }
 // hiện lối vào trang quản trị cho admin; nếu lần kiểm tra trước lỗi mạng thì thử lại khi mở menu
 let IS_ADMIN = null;
@@ -1430,6 +1621,7 @@ async function main(){
     const dj = await dlgP; DLG = (dj && dj.dialogues) || {};
   }catch(e){ panel.className = "panel"; panel.innerHTML = `<div class="empty"><h2>Không tải được bài học</h2><p>Tải lại trang để thử lại.</p></div>`; return; }
   if (!LESSONS.some(l=>l.id===P.cur)) P.cur = LESSONS[0].id;
+  checkBadges();   // trao bù (không thông báo) các huy hiệu đã đủ điều kiện từ trước
   rerender();
   maybeTour();
   loadExtras();

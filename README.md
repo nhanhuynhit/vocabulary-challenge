@@ -8,6 +8,7 @@ Các phần chính:
 - **Hội thoại công sở:** mỗi bài có một đoạn hội thoại ở nơi làm việc dùng lại đủ 10 từ, có nghe đọc và bản dịch (`data/dialogues.json`)
 - **Luyện nói:** nút micro trên thẻ từ và từng câu hội thoại; trình duyệt nhận giọng và chấm điểm (chạy tốt nhất trên Chrome, Edge)
 - **Recall:** ôn bằng thẻ lật theo lịch lặp lại ngắt quãng (1, 3, 7, 14, 30, 60 ngày)
+- **Giữ chân người học:** nhắc học hằng ngày bằng email hoặc lịch (Google Calendar, iPhone, Outlook), bảng xếp hạng tuần làm mới mỗi thứ Hai, 19 huy hiệu cột mốc. Bật email nhắc học: xem `supabase/HUONG-DAN-NHAC-HOC.md`
 - **Giữ động lực:** thẻ Nhiệm vụ hôm nay, màn ăn mừng khi xong bài (chuỗi ngày, số từ, thứ hạng, cột mốc), ngày nghỉ phép giữ chuỗi, nút "Tôi biết từ này rồi"
 - **Lộ trình** và **Bảng xếp hạng** (cập nhật theo thời gian thực)
 - **Mã giới thiệu:** mỗi tài khoản có mã riêng gồm tên gọi viết không dấu và 8 ký tự ngẫu nhiên, ví dụ Chí Nhân → `NHAN-AB12CD34`; ô người giới thiệu khi đăng ký là tùy chọn

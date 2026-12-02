@@ -7,7 +7,7 @@
   let mode = "login";          // login | signup | forgot | reset
   let busy = false;
   let pwShown = false;
-  const TERMS_VERSION = "2026-12-02";   // đổi khi cập nhật Điều khoản / Chính sách         // đang hiện mật khẩu thì không cần ô nhập lại
+  const TERMS_VERSION = "2026-12-03";   // đổi khi cập nhật Điều khoản / Chính sách         // đang hiện mật khẩu thì không cần ô nhập lại
 
   if (!sb) { $("#setup").hidden = false; $("#auth").hidden = true; return; }
   if ((window.VC_CONFIG || {}).GOOGLE_LOGIN) { $("#or").hidden = false; $("#google").hidden = false; }
@@ -197,6 +197,14 @@
     const invite = normRef(new URLSearchParams(location.search).get("ref"));
     setMode(invite || /signup/.test(location.hash) ? "signup" : "login");
     if (invite) $("#ref").value = invite;
+    // Link "Tắt email nhắc học" trong email nhắc học: login.html?unsub=<mã>
+    const unsub = new URLSearchParams(location.search).get("unsub");
+    if (unsub && /^[0-9a-f-]{36}$/i.test(unsub)) {
+      sb.rpc("reminder_unsubscribe", { tok: unsub }).then(({ data, error }) => {
+        if (error) showMsg("Chưa tắt được email nhắc học. Hãy đăng nhập và tắt trong mục Nhắc học hằng ngày.");
+        else showMsg(data ? "Đã tắt email nhắc học. Bạn có thể bật lại bất cứ lúc nào trong mục Nhắc học hằng ngày." : "Link này không còn hiệu lực. Bạn có thể đổi cài đặt trong mục Nhắc học hằng ngày sau khi đăng nhập.", !!data);
+      });
+    }
     if (/deleted=1/.test(location.search)) showMsg("Tài khoản của bạn và toàn bộ dữ liệu học đã được xóa. Cảm ơn bạn đã học cùng Vocabulary Challenge!", true);
     sb.auth.getSession().then(({ data }) => { if (data.session) location.replace(appUrl); });
   }

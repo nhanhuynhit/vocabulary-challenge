@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/legal.css?v=20261202b">
+<link rel="stylesheet" href="css/legal.css?v=20261203a">
 </head>
 <body>
 <header class="top">
@@ -20,7 +20,7 @@
 <main>
 <article class="doc">
   <h1>Chính sách quyền riêng tư</h1>
-  <p class="meta">Có hiệu lực từ ngày 02/12/2026</p>
+  <p class="meta">Có hiệu lực từ ngày 03/12/2026</p>
 
   <p class="lead">Nói ngắn gọn: chúng tôi chỉ thu những dữ liệu cần để bạn học và lưu tiến độ. Chúng tôi <b>không</b> chạy quảng cáo, <b>không</b> dùng công cụ theo dõi hành vi và <b>không</b> bán dữ liệu của bạn. Bạn có thể tự xóa tài khoản cùng toàn bộ dữ liệu bất cứ lúc nào.</p>
 
@@ -57,6 +57,8 @@
       <tr><td><b>Số liệu xếp hạng</b></td><td>Sau mỗi lần học</td><td>Chỉ gồm các con số tổng: số từ đã học, số từ nhớ chắc, số bài, chuỗi ngày học.</td></tr>
       <tr><td><b>Mã giới thiệu</b></td><td>Tự tạo khi đăng ký</td><td>Mã của riêng bạn, và mã người đã giới thiệu bạn (nếu bạn nhập).</td></tr>
       <tr><td><b>Thời điểm đồng ý</b></td><td>Khi đăng ký</td><td>Thời điểm bạn đồng ý với Điều khoản sử dụng và Chính sách này.</td></tr>
+      <tr><td><b>Cài đặt nhắc học</b></td><td>Khi bạn bật nhắc học</td><td>Bạn có bật email nhắc hay không, giờ nhắc và múi giờ, ngày gửi email gần nhất. Nếu bạn chọn nhắc bằng lịch, sự kiện được tạo trong ứng dụng lịch của chính bạn; chúng tôi không đọc được lịch của bạn.</td></tr>
+      <tr><td><b>Huy hiệu và số liệu tuần</b></td><td>Trong lúc học</td><td>Các huy hiệu bạn đạt được, số từ và số bài học trong tuần. Số huy hiệu và số liệu tuần hiện trên bảng xếp hạng.</td></tr>
       <tr><td><b>Giọng nói khi luyện nói</b></td><td>Chỉ khi bạn bấm nút micro 🎤</td><td>Trình duyệt ghi âm câu bạn đọc và chuyển thành chữ để chấm điểm phát âm. Chúng tôi <b>không lưu</b> bản ghi âm hay đoạn chữ đó; kết quả chấm chỉ hiện trên màn hình của bạn.</td></tr>
       <tr><td><b>Dữ liệu kỹ thuật</b></td><td>Khi truy cập</td><td>Địa chỉ IP, loại trình duyệt, thời điểm đăng nhập. Các nhà cung cấp hạ tầng tự ghi lại để bảo mật và chống lạm dụng.</td></tr>
     </tbody>
@@ -70,7 +72,7 @@
     <li><b>Hiển thị bảng xếp hạng</b> giữa những người học.</li>
     <li><b>Ghi nhận người giới thiệu</b> và đếm số người bạn đã giới thiệu.</li>
     <li><b>Bảo vệ hệ thống:</b> phát hiện đăng nhập bất thường, chống spam và lạm dụng.</li>
-    <li><b>Gửi email cần thiết</b> về tài khoản (xác nhận, đặt lại mật khẩu). Chúng tôi không gửi email quảng cáo.</li>
+    <li><b>Gửi email cần thiết</b> về tài khoản (xác nhận, đặt lại mật khẩu), và <b>email nhắc học</b> nếu bạn tự bật. Mỗi email nhắc học có link để tắt. Chúng tôi không gửi email quảng cáo.</li>
   </ul>
   <p>Cơ sở để xử lý dữ liệu là <b>sự đồng ý của bạn</b> khi đăng ký. Bạn có thể rút lại sự đồng ý bằng cách xóa tài khoản (xem mục 8).</p>
 
@@ -81,6 +83,7 @@
     <li><b>Các nhà cung cấp hạ tầng</b> xử lý dữ liệu thay mặt chúng tôi, chỉ để vận hành trang web:
       <ul>
         <li><b>Supabase:</b> cơ sở dữ liệu, đăng nhập, gửi email tài khoản.</li>
+        <li><b>Resend:</b> gửi email nhắc học, chỉ khi bạn bật. Resend nhận địa chỉ email, tên hiển thị và nội dung thư (số từ cần ôn, chuỗi ngày học).</li>
         <li><b>Netlify:</b> lưu trữ và phân phối trang web. Không lưu tài khoản hay tiến độ học.</li>
         <li><b>Google Fonts:</b> cung cấp phông chữ. Trình duyệt của bạn tải phông chữ từ máy chủ của Google.</li>
         <li><b>Google:</b> chỉ khi bạn chọn đăng nhập bằng Google.</li>
@@ -146,7 +149,7 @@
 
 <footer><a href="terms.html">Điều khoản sử dụng</a>·<a href="index.html">Về trang học</a></footer>
 
-<script src="js/config.js?v=20261202b"></script>
-<script src="js/legal.js?v=20261202b"></script>
+<script src="js/config.js?v=20261203a"></script>
+<script src="js/legal.js?v=20261203a"></script>
 </body>
 </html>
